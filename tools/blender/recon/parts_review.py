@@ -8,6 +8,7 @@
   --compose：前と後を 1 行ずつ並べた parts_before_after.jpg・gun_grip.jpg を作る
   hand ：（6 回目）右手の部品の近写。動作 6 つ × 手から見た 3 方向（手から 16cm より遠い体は透明）＋体の向きの 2 方向
   bleed：（6 回目）汚れ探しの近写 18 枚（首の後ろ・右肩・膝・ポーチ・胸・脚・靴・手袋・右の手首）
+  h3   ：（2026-11-05）右肩の板・膝の蝶番・えりの上の縁の近写 18 枚（H3 の前と後）
   --compose-hand 前 後 画面の前 画面の後：hand_grip.jpg、--compose-bleed 前 後：bleed_fix.jpg
 """
 from __future__ import annotations
@@ -58,6 +59,27 @@ BLEED = [
     ('boots front', 'foot.L', (-0.15, 0, 0.0), 20, 20, 0.36),
     ('L glove', 'hand.L', (0, 0, -0.04), -60, 10, 0.22),
     ('R wrist', 'hand.R', (0, 0, 0.0), 120, 10, 0.24),
+]
+# H3（2026-11-05）：右肩の板・膝の蝶番・えりの上の縁の近写（前と後で同じ向き）
+H3 = [
+    ('R shoulder front', 'upper_arm.R', (0, 0, -0.03), 0, 5, 0.28),
+    ('R shoulder 45', 'upper_arm.R', (0, 0, -0.03), 45, 10, 0.28),
+    ('R shoulder side', 'upper_arm.R', (0, 0, -0.03), 90, 5, 0.28),
+    ('R shoulder back', 'upper_arm.R', (0, 0, -0.03), 150, 10, 0.28),
+    ('R shoulder top', 'upper_arm.R', (0, 0, 0.0), 60, 55, 0.28),
+    ('R knee out', 'shin.R', (0, 0, 0), 80, 0, 0.22),
+    ('R knee out-back', 'shin.R', (0, 0, 0), 125, 0, 0.22),
+    ('L knee out', 'shin.L', (0, 0, 0), -80, 0, 0.22),
+    ('L knee out-back', 'shin.L', (0, 0, 0), -125, 0, 0.22),
+    ('R knee in', 'shin.R', (0, 0, 0), -60, 0, 0.22),
+    ('collar back', 'neck', (0, 0.02, 0.06), 180, 20, 0.20),
+    ('collar back-L', 'neck', (0.02, 0.02, 0.06), -135, 20, 0.20),
+    ('collar back-R', 'neck', (-0.02, 0.02, 0.06), 135, 20, 0.20),
+    ('collar R side', 'neck', (-0.02, 0.0, 0.06), 90, 15, 0.20),
+    ('collar L side', 'neck', (0.02, 0.0, 0.06), -90, 15, 0.20),
+    ('collar front-R', 'neck', (-0.02, -0.02, 0.05), 40, 15, 0.20),
+    ('collar front-L', 'neck', (0.02, -0.02, 0.05), -40, 15, 0.20),
+    ('collar front', 'neck', (0, -0.02, 0.04), 0, 15, 0.20),
 ]
 # (名前, 動作, フレーム)
 GRIP_POSES = [('idle', 'idle', 1), ('run', 'run', 6), ('shoot (aim fwd)', 'aim', 1), ('jump', 'jump', 5),
@@ -177,6 +199,12 @@ def render_all(glb: str, out: str, only: set[str], size: int, samples: int) -> N
             c = S.bone_head(bone) + Vector(off)
             d, r = RV.az_dirs(az, el)
             S.render(tuple(c), d, r, w, size, os.path.join(out, f'bleed_{i}.png'))
+    if 'h3' in only:
+        S.rest()
+        for i, (name, bone, off, az, el, w) in enumerate(H3):
+            c = S.bone_head(bone) + Vector(off)
+            d, r = RV.az_dirs(az, el)
+            S.render(tuple(c), d, r, w, size, os.path.join(out, f'h3_{i}.png'))
     if 'hand' in only:
         for i, (name, act, fr) in enumerate(HAND_POSES):
             if act == 'aim':
