@@ -296,6 +296,9 @@ def sample_ring(spec: dict):
     return pts, np.array(tris), loops
 
 
+FACET_MIN_SPREAD = 0.002   # facet_top：区画の点の 2 番目に広い向きの幅（m、点の数で割った特異値）がこれより狭ければ平面にしない
+
+
 def facet_top(spec: dict, org: np.ndarray, dirs: np.ndarray, pts: np.ndarray, raw: np.ndarray,
               top: np.ndarray) -> np.ndarray:
     """板の上の面を平らな面の組にする（spec['facets'] = {'s': [切る s …], 't': [切る t …], 'min_off': 体からの最小の浮き}）。
@@ -314,7 +317,12 @@ def facet_top(spec: dict, org: np.ndarray, dirs: np.ndarray, pts: np.ndarray, ra
             continue
         q = Q[m]
         cen = q.mean(0)
-        nrm = np.linalg.svd(q - cen)[2][-1]
+        sv, vt = np.linalg.svd(q - cen)[1:]
+        if sv[1] < FACET_MIN_SPREAD * np.sqrt(len(q)):
+            # 点がほぼ 1 本の線に並ぶ区画は平面の向きが決まらない（法線が乱れる）。その区画は平面にしない（まわりの平面が覆う）
+            print('  facet_top %s: 区画 %d の点が線に並ぶ（幅 %.4f m）ので平面にしない' % (spec.get('name', '?'), c, sv[1] / np.sqrt(len(q))))
+            continue
+        nrm = vt[-1]
         if np.dot(nrm, dirs[m].mean(0)) < 0:
             nrm = -nrm
         planes.append([nrm, float(nrm @ cen)])
@@ -334,6 +342,15 @@ def facet_top(spec: dict, org: np.ndarray, dirs: np.ndarray, pts: np.ndarray, ra
         for j in np.unique(k[short > 1e-5]):
             mm = (k == j) & (short > 1e-5)
             D[j] += float(short[mm].max() * np.median(nd[mm, j]))
+    # 30 回で押し終わらなかったとき・光線の元が平面の外にあるとき（距離が負）は、体から min_off の浮きが守られない。
+    # 最後の D で測り直し、足りなければ知らせる（黙って作り続けない）
+    nd = dirs @ N.T
+    dist = np.where(nd > 0.05, (D[None, :] - np.einsum('ij,kj->ik', org, N)) / np.maximum(nd, 0.05), np.inf)
+    R = dist[np.arange(len(dist)), np.argmin(dist, 1)]
+    short = float(np.max(want - np.where(np.isfinite(R), R, want)))
+    if short > 1e-4 or (np.isfinite(R) & (R < 0)).any():
+        print('  facet_top %s: 警告 体からの浮きが %.1f mm 足りない点がある（min_off %.1f mm）' % (
+            spec.get('name', '?'), short * 1000, fc.get('min_off', 0.004) * 1000))
     return np.where(np.isfinite(R), R, top)
 
 
