@@ -142,8 +142,11 @@ def pieces() -> list[dict]:
                   outline=octagon(-0.056, 0.058, -0.060, 0.060, 0.024), off=0.005, thick=0.008, bevel=0.004,
                   facets={'s': [-0.022, 0.030], 't': [-0.034, 0.034], 'min_off': 0.004},
                   under='brick', clear=['ivory'], fill='brick', margin=0.04, rmax=0.12, rmin=0.03))
+    # 2026-11-05（H3 のレビュー）：板を体へ 7mm 寄せたら、帯（t 0.094〜0.116）の上の半分が板の下の縁に隠れ、上の縁の波打つ暗い三日月に
+    # 見えた。板の下の縁は外の側ほど低いので、帯を外の側 2.6cm・内の側 0.6cm 下げて傾け、板の下にまっすぐな帯として出す（絵の右前 45 度）。
+    # 帯の下の塗り（テクスチャの段）は前の位置のまま（板と帯に隠れる。フレームを外したときの塗りの殻は同じ）。形の段から作り直すとき動く
     P.append(dict(name='shoulder_strap.R', bone='upper_arm.R', color='graphite', frame=fr, ring=True,
-                  t0=0.094, t1=0.116, off=0.003, thick=0.006, bevel=0.002, under='graphite', rmax=0.085))
+                  t0=(0.120, 0.100), t1=(0.142, 0.122), off=0.003, thick=0.006, bevel=0.002, under='graphite', rmax=0.085))
     # 袖口の暗い帯（両腕、肩から腕の軸に沿って 17.7〜20.5cm）
     for side, sx in ((1.0, '.L'), (-1.0, '.R')):
         fs = frame(jp('upper_arm', side), jp('forearm', side), front)
