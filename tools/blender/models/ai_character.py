@@ -672,6 +672,7 @@ def part_vertex_colors(body: bpy.types.Object) -> tuple[np.ndarray | None, np.nd
 LOCK_RING_ATTR = 'lock_ring'      # 頂点の属性：髪の房の部品の断面の印（(部品の番号 + 1) × LOCK_RING_MOD + 断面の番号、0 = 房でない）
 LOCK_RING_MOD = 64
 LOCK_RING_ROOT = (0, 1, 2)        # 根の側の断面：帽子の面の重みへ（根が帽子の上ですべらない）。0 は帽子の重み、1・2 は 1/3・2/3 ずつ輪の平均へ
+LOCK_ONE_MIX = True               # 1 本の房の中で揺れの骨の割合を同じにする（輪ごとに違うと、まとまりの境の房が揺れて裏返る）
 
 
 def lock_ring_weights(body: bpy.types.Object, co: np.ndarray, hair: np.ndarray, weights: dict) -> dict | None:
@@ -716,6 +717,19 @@ def lock_ring_weights(body: bpy.types.Object, co: np.ndarray, hair: np.ndarray, 
                 mean = root_w * (1.0 - t) + mean * t
             W[m] = mean
             n_rings += 1
+        # 房の中の揺れの骨の割合を 1 つにそろえる（2026-11-05、H1 の残り）：輪ごとの平均のままだと、まとまりの境の房では根の側と先の側で
+        # 骨の割合が違い（例：根は頭頂 7 割、先は後ろ 7 割）、骨ごとの根の位置が違うので輪と輪が別の向きへ動いて三角が裏返った（0.43%）。
+        # 割合は房全体の平均（輪の重みの和）。輪の重みの合計は変えない。
+        # 最初は根のまわりの帽子の割合にしたが、根と先で違うまとまりにかかる房（横の上の葉 side_hi・後ろの上の段 ub_*・えりあしの横）が
+        # 根の側の骨（頭頂・前）へ移り、骨の根から遠いので同じ角度で 1.5〜1.7 倍動いた。走って止まると、頭頂の左右の葉が耳のように
+        # 持ち上がった（レビュー）。房の平均なら、どの房も H1 の版とほぼ同じ骨で揺れる（根は帽子の上で数 mm すべるが、葉の下に隠れる）
+        if LOCK_ONE_MIX:
+            idx = np.nonzero(mL)[0]
+            tot = W[idx].sum(1)
+            ref = W[idx].sum(0)
+            if float(ref.sum()) > 1e-6:
+                p = ref / float(ref.sum())
+                W[idx] = tot[:, None] * p[None, :]
     spread_after = 0.0
     for L in np.unique(lock[on]):
         mL = on & (lock == L)

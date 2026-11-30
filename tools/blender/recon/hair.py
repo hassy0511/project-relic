@@ -1041,6 +1041,13 @@ def cap_inset_field(lo_b, vox: float, shp) -> np.ndarray | float:
     if ib.get('top'):
         zt = ramp(zs, ib['z_top'][0], ib['z_top'][1]).astype(np.float32)        # (nz,)
         m = np.maximum(m, ib['top'] * zt[:, None, None])
+    # crown：頭頂の肩（真ん中の |x| < x[0] の外、z[0] より上）だけさらに締める（2026-11-05、H1 の残り：正面から見た頭頂が平らで、
+    #   絵の真ん中の立つ房の山にならなかった。肩の葉が帽子の上で 1.5〜2cm 高かった）。m（m）、x：|x| の立ち上がり、z：高さの立ち上がり
+    cr = ib.get('crown')
+    if cr:
+        wx = ramp(np.abs(xs), cr['x'][0], cr['x'][1]).astype(np.float32)          # (nx,)
+        wz = ramp(zs, cr['z'][0], cr['z'][1]).astype(np.float32)                  # (nz,)
+        m = m + cr['m'] * wz[:, None, None] * wx[None, :, None]
     m = np.broadcast_to(m, shp).astype(np.float32)
     # ear：耳のまわりは締めない（締めると耳のまわりの 5mm の溝が肌まで届き、耳たぶの下・後ろに肌の三日月と茶色の島が出て
     # 耳飾りに見えた。H1 の見直し）。耳の楕円体の半径に pad を足した楕円の距離 s が 1 → 1+fade で 0 → 1。えり足（中央）は締めたまま
