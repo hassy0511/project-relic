@@ -648,6 +648,44 @@ func test_overlap_never_pushes_into_corner() -> void:
 	h.expect(worst[0] < 0.05, "重なった体・突進・打ち上げで、ハルも敵も壁・床の中へ入らない（いちばん深い %.3f m：%s）" % [worst[0], worst[1]])
 
 
+## 上り下りする足場（pingpong）は、縁の外の余裕（0.15 m）に掛かっただけで床に立っている体を持ち上げない（足場の角に載せない）。
+## 足場の上（縁の外 4 cm まで：立っていられる所）の体は運ぶ。縁のそばの体に重なる間、上がる足場はその手前で待ち、どけば動く。
+## 前は余裕に掛かった体も乗っているとみなして持ち上げたので、縦坑 r16 のリフトの南の縁（底の床の上）に立つと、ハルは角に載ったまま 1.2 m 持ち上げられた
+func test_lift_edge_lifts_only_riders() -> void:
+	var main: Array = GameSim.CH1_ORDER.filter(func(f): return f != "ch1.shortcut_open")
+	var flags: Array = main.slice(0, main.find("ch1.ordo_restarted") + 1) + ["ch1.r16.cleared"]
+	for c in [["縁の外 0.10 m（南）", Vector3(0.0, 0.03, 2.5), false], ["縁の外 0.05 m（南・東寄り）", Vector3(2.0, 0.03, 2.45), false],
+			["縁の内 0.3 m（南）", Vector3(0.0, 0.03, 2.1), true]]:
+		var g := _game("ch1.r16", flags)
+		await h.settle()
+		var lift: Props.Mover = g.movers[0]
+		# リフトを底に置き、少し止めてから上がるようにする
+		lift.t = 1.0
+		lift.pos = lift.at_t(1.0)
+		lift.body.position = lift.pos + Vector3(0, lift.size.y * 0.5, 0)
+		lift.dir = -1.0
+		lift.hold = 0.3
+		await h.settle()
+		var p: Vector3 = c[1]
+		p.z = lift.pos.z + lift.size.z * 0.5 + (p.z - 2.4)
+		g.player.teleport(p, 0.0)
+		var hi := [0.0]
+		await h.run(g, TestHelpers.seconds(3.0), func(_i):
+			if not lift.carries(g.player.pos, Player.GROUND_EDGE):
+				hi[0] = maxf(hi[0], g.player.pos.y)
+			return {})
+		if c[2]:
+			h.expect(g.player.pos.y > 10.0 and lift.carries(g.player.pos, Player.GROUND_EDGE), "%s：リフトに乗っている体は運ばれる（y=%.2f）" % [c[0], g.player.pos.y])
+		else:
+			h.expect(hi[0] < 0.1 and g.player.grounded, "%s：床に立つ体は持ち上げられない（いちばん高い y=%.2f）" % [c[0], hi[0]])
+			h.expect(lift.t > 0.97, "%s：体に重なる間、リフトは底で待つ（t=%.2f）" % [c[0], lift.t])
+			# 南へどくとリフトは上がる
+			g.cam.yaw = PI
+			await h.run(g, 30, {"move_y": 1.0})
+			h.expect(await h.run_until(g, TestHelpers.seconds(3.0), {}, func(): return lift.t < 0.8), "%s：どくとリフトは上がる（t=%.2f）" % [c[0], lift.t])
+		h.free_game(g)
+
+
 ## 崩落床 r05 の崩落の自動保存：最後に書く保存は、B2 に落ちたフラグ（ch1.fell_to_b2）と新しい目的を持つ。
 ## 前は r06 に着いたときだけ保存し、フラグと目的はその約 3 秒後に付いたので、その間にアプリが終わると古い目的のまま再開した
 func test_collapse_autosave_has_flag() -> void:
