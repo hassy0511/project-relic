@@ -8,6 +8,10 @@ var h
 var driver
 ## オープニングと停止の場面を、長押しのスキップ（Esc／Start を 1 秒）で飛ばして進める（既定は見る。見ても飛ばしても結果は同じ：test_cutscene）
 var skip_scenes := false
+## 近道のレバー（r17）を引くか。引かない通し（--ch1_no_lever）では、近道を開けないまま章を終える：隠し部屋 r14 へは、
+## オルドの再始動で動き出した近道のエレベーター（r02 → r17）で下り、B4 からの帰り道（縦坑 r16 のリフトで底へ → r18 → 南の扉で
+## r16 の底 → リフトで上 → r15）も通る
+var pull_lever := true
 
 
 func _init(helpers, drv) -> void:
@@ -319,15 +323,21 @@ func play_part2(g: GameSim) -> void:
 	h.expect(g.room_id == "ch1.r17", "近道の部屋へ（%s）" % g.room_id)
 	var to02: Props.Exit = g.exits.filter(func(x): return x.id == "ch1.r17.to_r02")[0]
 	h.expect(not Cond.eval(to02.lock, g), "レバーを引く前、エレベーターは動かない")
-	_warp(g, Vector3(0, 0, -3.4))
-	await _use(g)
-	h.expect(await _pump(g, 600, func(): return g.flag("ch1.shortcut_open") and not g.story.running_event()), "レバーを引くと近道が開く")
-	_warp(g, Vector3(-4.6, 0, -3))
-	await _pump(g, 40)
-	h.expect(g.room_id == "ch1.r02" and g.player.pos.x > 7.0, "エレベーターで外殻層のジャンク溜まりへ（%s）" % g.room_id)
-	_warp(g, Vector3(12, 0, 0))
-	await _pump(g, 40)
-	h.expect(g.room_id == "ch1.r17", "外殻層からもエレベーターで B3 へ戻れる（%s）" % g.room_id)
+	if pull_lever:
+		_warp(g, Vector3(0, 0, -3.4))
+		await _use(g)
+		h.expect(await _pump(g, 600, func(): return g.flag("ch1.shortcut_open") and not g.story.running_event()), "レバーを引くと近道が開く")
+		_warp(g, Vector3(-4.6, 0, -3))
+		await _pump(g, 40)
+		h.expect(g.room_id == "ch1.r02" and g.player.pos.x > 7.0, "エレベーターで外殻層のジャンク溜まりへ（%s）" % g.room_id)
+		_warp(g, Vector3(12, 0, 0))
+		await _pump(g, 40)
+		h.expect(g.room_id == "ch1.r17", "外殻層からもエレベーターで B3 へ戻れる（%s）" % g.room_id)
+	else:
+		# レバーを引かずに先へ。エレベーターの扉へ入っても動かない
+		_warp(g, Vector3(-4.6, 0, -3))
+		await _pump(g, 40)
+		h.expect(g.room_id == "ch1.r17" and not g.flag("ch1.shortcut_open"), "レバーを引かないと、エレベーターに入っても r17 のまま（%s）" % g.room_id)
 	_warp(g, Vector3(4.6, 0, 3))
 	await _pump(g, 40)
 	h.expect(g.room_id == "ch1.r12", "近道の部屋から駆動回廊へ（%s）" % g.room_id)
@@ -469,6 +479,8 @@ func play_part2(g: GameSim) -> void:
 	_warp(g, Vector3(0, 0.9, 0))
 	await _pump(g, 20)
 	h.expect(g.has_item("item.lifecore") and g.player.max_hp == hp0 + 20.0, "隠し部屋のライフコア（最大 HP +20）")
+	if not pull_lever:
+		await _b4_way_back(g)
 	# ---- 章末
 	g.load_room("ch1.upper", "start")
 	await _pump(g, 6)
@@ -476,11 +488,52 @@ func play_part2(g: GameSim) -> void:
 	await _use(g)
 	h.expect(await _pump(g, 3000, func(): return g.flag("ch1.complete") and not g.story.running_event()), "展望台で章末の演出が走る")
 	await driver.milestone("09_ending")
-	# 17 個のフラグが決まった順に立つ（30 の 4.6）
-	var names := ["ch1.chores_started", "ch1.nico_rescued", "ch1.scolded", "ch1.debt_scene", "ch1.ordo_stopped", "ch1.got_spark", "ch1.fell_to_b2",
+	# 17 個のフラグが決まった順に立つ（30 の 4.6）。レバーを引かない通しでは、近道のフラグ（ch1.shortcut_open）を除く 16 個
+	var names: Array = ["ch1.chores_started", "ch1.nico_rescued", "ch1.scolded", "ch1.debt_scene", "ch1.ordo_stopped", "ch1.got_spark", "ch1.fell_to_b2",
 		"ch1.frame_fitted", "ch1.first_beacon", "ch1.drive_powered", "ch1.shortcut_open", "ch1.diagnosis", "ch1.boss_defeated",
 		"ch1.ordo_restarted", "ch1.descent_permit", "ch1.drill_developed", "ch1.complete"]
+	if not pull_lever:
+		names.erase("ch1.shortcut_open")
+		h.expect(not g.flag("ch1.shortcut_open"), "レバーを引かない通し：近道のフラグは最後まで立たない")
 	for n in names:
 		h.expect(g.flag(n), "フラグ %s が立っている" % n)
-	h.expect(_in_order(g, names), "第 1 章のフラグ 17 個が決まった順に立つ（%s）" % str(flag_order(g).filter(func(n): return names.has(n))))
+	h.expect(_in_order(g, names), "第 1 章のフラグ %d 個が決まった順に立つ（%s）" % [names.size(), str(flag_order(g).filter(func(n): return names.has(n)))])
+
+
+## B4 からの帰り道（再始動の後）：隠し部屋 r14 から駆動回廊 r12 → 歯車の間 r13 → 伝導路 r15 → 縦坑 r16 の上。上り下りするリフト（lift_powered）で
+## 底へ下り、心臓部前室 r18 へ。r18 の南の扉（再始動の後の出口 ch1.r18.to_r16）で r16 の底へ戻り、リフトで上へ運ばれて r15 へ出る
+func _b4_way_back(g: GameSim) -> void:
+	_warp(g, Vector3(4.2, 0, 0), PI / 2)
+	await _pump(g, 40)
+	h.expect(g.room_id == "ch1.r12", "帰り道：隠し部屋から駆動回廊 r12 へ（%s）" % g.room_id)
+	for st in [[Vector3(0, 0, 18), "ch1.r13"], [Vector3(0, 0, 14), "ch1.r15"], [Vector3(0, 0, 11), "ch1.r16"]]:
+		_warp(g, st[0])
+		await _pump(g, 40)
+		h.expect(g.room_id == st[1], "帰り道：%s へ（%s）" % [st[1], g.room_id])
+	var lifts: Array = g.movers.filter(func(m): return m.id == "ch1.r16.lift_powered")
+	h.expect(lifts.size() == 1 and g.player.pos.y > 19.5, "再始動の後の縦坑 r16：上り下りするリフトがあり、上の足場に着く")
+	if lifts.is_empty():
+		return
+	var lift: Props.Mover = lifts[0]
+	# 上で止まっている間にリフトへ乗る（部屋に入った時は上で 3 秒止まっている）
+	await _pump(g, 900, func(): return lift.t <= 0.0 and lift.hold > 1.0)
+	_warp(g, Vector3(0, lift.pos.y + lift.size.y + 0.05, 0.4))
+	h.expect(await _pump(g, 900, func(): return lift.t >= 1.0 and g.player.pos.y < 1.0 and g.player.grounded),
+		"リフトに乗って縦坑の底へ下りる（t=%.2f、y=%.2f）" % [lift.t, g.player.pos.y])
+	_warp(g, Vector3(0, 0, 5))
+	await _pump(g, 40)
+	h.expect(g.room_id == "ch1.r18", "縦坑の底から心臓部前室 r18 へ（%s）" % g.room_id)
+	_warp(g, Vector3(0, 0, -11.0), PI)
+	await _pump(g, 40)
+	h.expect(g.room_id == "ch1.r16" and g.player.pos.y < 1.0, "r18 の南の扉から縦坑 r16 の底へ戻る（%s、y=%.2f）" % [g.room_id, g.player.pos.y])
+	lifts = g.movers.filter(func(m): return m.id == "ch1.r16.lift_powered")
+	lift = lifts[0]
+	# 底で止まっている間にリフトへ乗り、上へ運ばれる
+	h.expect(await _pump(g, 1200, func(): return lift.t >= 1.0 and lift.hold > 1.0), "リフトが底へ下りてくる（t=%.2f）" % lift.t)
+	_warp(g, Vector3(0, lift.pos.y + lift.size.y + 0.05, 0.4))
+	h.expect(await _pump(g, 900, func(): return lift.t <= 0.0 and g.player.pos.y > 19.5 and g.player.grounded),
+		"リフトに乗って縦坑の上へ戻る（t=%.2f、y=%.2f）" % [lift.t, g.player.pos.y])
+	_warp(g, Vector3(0, 20.0, -5.0), PI)
+	await _pump(g, 40)
+	h.expect(g.room_id == "ch1.r15", "縦坑の上の足場から伝導路 r15 へ戻る（%s）" % g.room_id)
 

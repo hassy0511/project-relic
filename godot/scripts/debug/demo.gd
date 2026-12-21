@@ -1273,6 +1273,8 @@ func _run_bot() -> void:
 	var run := Ch1Run.new(self, self)
 	# --ch1_skip_scenes：オープニングと停止の場面を、長押しのスキップで飛ばして進める（見たときと結果は同じ。通しの刻みが短くなる）
 	run.skip_scenes = main.args.has("ch1_skip_scenes")
+	# --ch1_no_lever：近道のレバー（r17）を引かずに章を終える（隠し部屋 r14 へは再始動の後のエレベーター、B4 からの帰り道も通る）
+	run.pull_lever = not main.args.has("ch1_no_lever")
 	await run.play_all(g)
 	_bot_active = false
 	var secs := Time.get_ticks_msec() - t0
@@ -1280,6 +1282,8 @@ func _run_bot() -> void:
 	print("通し：ゲーム内 %d 分 %d 秒（%d 刻み）、実時間 %.1f 秒、撮影 %d 枚、フラグ ch1.complete=%s" % [
 		int(game_secs / 60.0), int(game_secs) % 60, bot_ticks, secs / 1000.0, shots_taken, str(g.flag("ch1.complete"))])
 	_check(g.flag("ch1.complete"), "自動操作が第 1 章をクリアまで遊びきる")
+	if not run.pull_lever:
+		_check(not g.flag("ch1.shortcut_open"), "レバーを引かない通し：近道のフラグは立たないまま")
 	_finish()
 
 

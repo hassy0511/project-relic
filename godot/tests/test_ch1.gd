@@ -180,6 +180,20 @@ func test_chapter1_full_run() -> void:
 	h.free_game(g)
 
 
+## 近道のレバー（r17）を一度も引かずに、第 1 章を最後まで：隠し部屋 r14 へはオルドの再始動で動き出した近道のエレベーター（r02 → r17）で下り、
+## B4 からの帰り道（縦坑 r16 のリフトで底へ → r18 → 南の扉で r16 の底 → リフトで上 → r15）も通る。近道のフラグは最後まで立たない。
+## 前の通しはいつもレバーを引いていて、引かない道（レバーは褒美で、引かなくても章を終えられる：30 の 4.4）を通しで確かめていなかった
+func test_chapter1_full_run_no_lever() -> void:
+	var g := _new_game()
+	await h.settle()
+	var run := Ch1Run.new(h, TestDriver.new(h.tree, g))
+	run.pull_lever = false
+	await run.play_all(g)
+	h.expect(g.flag("ch1.complete") and not g.flag("ch1.shortcut_open") and g.has_item("item.lifecore"),
+		"レバーを引かずに章を終え、ライフコアも手に入る（shortcut_open=%s）" % g.flag("ch1.shortcut_open"))
+	h.free_game(g)
+
+
 
 ## ナゴミは封印室のフレームとの適合で仲間になる。それまでの第 1 章の部屋ではハルについて来ない（見た目も隠れる）
 func test_nagomi_joins_at_frame_fit() -> void:
