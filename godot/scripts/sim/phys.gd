@@ -1,13 +1,16 @@
 class_name Phys
 extends Node3D
 ## 物理の包み。ゲームの中身が物理エンジンの細部を知らなくて済むようにする。
-## キャラクターは CharacterBody3D を move_and_collide で少しずつ動かし、
+## キャラクターは CharacterBody3D を body_test_motion（move_and_collide と同じ確かめ）で少しずつ動かし、
 ## three.js 版（Rapier のキャラクターコントローラー）と同じ規則を再現する：
 ## - 段差の自動乗り越え（0.35m）と地面への吸着（0.3m）は、接地中だけ有効。乗り越えは、壁とみなす向きの面のほか、
 ##   体の丸い底が低い段の角に当たったときも試す。上がる高さは、下ろして当たった段の上の面か角で測り、
 ##   動かし始めた足元（床に沿って動いた分は含める）から数える。横の壁にふさがれたら、壁に沿う向きで確かめ直す
 ## - 空中では、カプセルの丸い底が段の角に乗り上げて押し上げられる分を打ち消す
 ## - 45 度までの坂は床として扱う
+## - すでに重なっているキャラクターの体（突進中の突撃型が止まった所など）は、その動きの当たりにも押し出しにも数えない。
+##   代わりに、重なりの外へ 1 刻み OVERLAP_PUSH まで押し離し（地形の壁で止まる動き。下へは押さない）、重なりを深める向きの動きは消す。
+##   前は物理エンジンのめり込みの戻しが、壁・床を確かめずに体を押し出し、薄い壁の面を越えて床の中へ入れた（中が空の箱なので出られない）
 
 const TERRAIN := 1
 const PLAYER := 2
@@ -24,6 +27,10 @@ const FLOOR_MIN_Y := 0.7071  # cos(45°)
 ## 空中で当たった床の面がこれより傾いていたら（縁の角）、面に沿って滑らせる（move_character）
 const EDGE_FLAT := 0.995
 const MARGIN := 0.02
+## 重なったキャラクターの体を 1 刻みに押し離す量（m）
+const OVERLAP_PUSH := 0.08
+## これより深く重なったキャラクターの体を「重なっている」とみなす（触れているだけの体は、ふつうに当たって止める）
+const OVERLAP_MIN := 0.0
 
 
 func _static_body(layer: int) -> StaticBody3D:
@@ -104,27 +111,41 @@ func set_feet(body: CharacterBody3D, feet: Vector3) -> void:
 func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground: bool = true) -> Dictionary:
 	body.collision_mask = body_mask(mask)
 	var start := body.position
+	# すでに重なっているキャラクターの体：この動きでは数えず、押し離す（ヘッダーの説明）
+	var excl: Array[RID] = []
+	var push := Vector3.ZERO
+	for ov in _overlaps(body, mask & (PLAYER | ENEMY)):
+		excl.append(ov.rid)
+		var n: Vector3 = ov.normal
+		push += n * minf(OVERLAP_PUSH, ov.depth)
+		if delta.dot(n) < 0.0:
+			delta -= n * delta.dot(n)
+	if push != Vector3.ZERO:
+		push.y = maxf(push.y, 0.0)
+		if push.length() > OVERLAP_PUSH:
+			push = push.normalized() * OVERLAP_PUSH
+		_move(body, push, excl)
 	var motion := delta
 	var hit_floor := false
 	# 段の高さを数える元の足元。初めの量と、床に沿って滑らせた分で動いた所を足元とする（ほかの動きでは下がった分だけ数える）。
 	# 段の角に沿って押し上げられた分は含めない（前は押し上げられた所から数えたので、大きな体・速い動きでは 0.36 m を超える段も上れた）
-	var base_y := start.y
+	var base_y := body.position.y
 	var along_floor := true
 	for i in 4:
 		if motion.length_squared() < 1e-10:
 			break
-		var col := body.move_and_collide(motion, false, 0.001, false)
+		var col := _move(body, motion, excl)
 		base_y = body.position.y if along_floor else minf(base_y, body.position.y)
 		if col == null:
 			break
-		var n := col.get_normal()
+		var n := col.get_collision_normal()
 		var rem := col.get_remainder()
 		along_floor = n.y >= FLOOR_MIN_Y
 		var corner := false
 		if n.y >= FLOOR_MIN_Y:
 			hit_floor = true
 		elif on_ground and (absf(n.y) < 0.3 or _rounded_edge(col, n)):
-			if _try_step(body, rem, base_y):
+			if _try_step(body, rem, base_y, excl):
 				hit_floor = true
 				motion = Vector3.ZERO
 				break
@@ -144,22 +165,91 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		motion = slid
 	# 地面への吸着（接地中だけ）
 	if on_ground:
-		var down := body.move_and_collide(Vector3(0, -SNAP, 0), true, 0.001, false)
-		if down != null and down.get_normal().y >= FLOOR_MIN_Y:
+		var down := _test(body, body.global_transform, Vector3(0, -SNAP, 0), excl)
+		if down != null and down.get_collision_normal().y >= FLOOR_MIN_Y:
 			body.position += down.get_travel()
 			hit_floor = true
 	var grounded := hit_floor
 	if not grounded:
-		var probe := body.move_and_collide(Vector3(0, -0.03, 0), true, 0.001, false)
-		grounded = probe != null and probe.get_normal().y >= FLOOR_MIN_Y and delta.y <= 0.01
+		var probe := _test(body, body.global_transform, Vector3(0, -0.03, 0), excl)
+		grounded = probe != null and probe.get_collision_normal().y >= FLOOR_MIN_Y and delta.y <= 0.01
 	return {"moved": body.position - start, "grounded": grounded}
+
+
+## 動きの確かめ（物理エンジンの body_test_motion）。exclude の体は、当たりにも、めり込みの戻し（押し出し）にも数えない。
+## 当たったら結果を、当たらなければ null を返す（move_and_collide・test_move と同じ余白 0.001）
+func _test(body: CharacterBody3D, from: Transform3D, motion: Vector3, exclude: Array[RID], r: PhysicsTestMotionResult3D = null) -> PhysicsTestMotionResult3D:
+	var p := PhysicsTestMotionParameters3D.new()
+	p.from = from
+	p.motion = motion
+	p.margin = 0.001
+	p.exclude_bodies = exclude
+	if r == null:
+		r = PhysicsTestMotionResult3D.new()
+	return r if PhysicsServer3D.body_test_motion(body.get_rid(), p, r) else null
+
+
+## 体を motion だけ動かす（当たったら手前で止まる。move_and_collide と同じ）。当たったら結果を返す
+func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID]) -> PhysicsTestMotionResult3D:
+	var r := PhysicsTestMotionResult3D.new()
+	var from := body.global_transform
+	var hit := _test(body, from, motion, exclude, r)
+	body.global_transform = from.translated(r.get_travel())
+	return hit
+
+
+## 体（カプセル）が深さ OVERLAP_MIN より深く重なっている、layers のキャラクターの体。
+## [{ rid, normal: 相手から離れる向き（単位ベクトル）, depth: 重なりの深さ }]。どちらも縦のカプセルとして測る
+func _overlaps(body: CharacterBody3D, layers: int) -> Array:
+	var out: Array = []
+	if layers == 0:
+		return out
+	var cap := _capsule(body)
+	if cap == null:
+		return out
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.transform = Transform3D(Basis.IDENTITY, body.position + Vector3(0, cap.height * 0.5, 0))
+	q.collision_mask = layers
+	q.exclude = [body.get_rid()]
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var other := hit.collider as CharacterBody3D
+		if other == null:
+			continue
+		var oc := _capsule(other)
+		if oc == null:
+			continue
+		# 縦の線分（カプセルの芯）どうしの近い点
+		var a0 := body.position.y + cap.radius
+		var a1 := body.position.y + cap.height - cap.radius
+		var b0 := other.position.y + oc.radius
+		var b1 := other.position.y + oc.height - oc.radius
+		var dy := 0.0
+		if b0 > a1:
+			dy = a1 - b0
+		elif a0 > b1:
+			dy = a0 - b1
+		var d := Vector3(body.position.x - other.position.x, dy, body.position.z - other.position.z)
+		var depth := cap.radius + oc.radius - d.length()
+		if depth <= OVERLAP_MIN:
+			continue
+		var n := d.normalized() if d.length() > 1e-4 else Vector3.UP
+		out.append({"rid": other.get_rid(), "normal": n, "depth": depth})
+	return out
+
+
+func _capsule(body: CharacterBody3D) -> CapsuleShape3D:
+	for c in body.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape is CapsuleShape3D:
+			return (c as CollisionShape3D).shape as CapsuleShape3D
+	return null
 
 
 ## 体の丸い底が低い段（約 0.1〜0.25 m）の角に当たった：法線が上を向いているが床とみなすより傾いている（y が 0.3〜0.71）。
 ## 壁とみなす向き（y が 0.3 未満）と同じく、段差の自動乗り越えを試す。前はどちらにもならず、角に押し当てたまま止まった（N13、2026-11-05）。
 ## 45 度より急な坂も同じ向きになるが、乗り越えは下ろした先が床（45 度まで）のときだけ成功するので、急な坂は今までどおり上れない。
 ## 試すのは地形・壊せる物の角だけ（キャラクターの体の丸い頭・肩には乗らない）
-func _rounded_edge(col: KinematicCollision3D, n: Vector3) -> bool:
+func _rounded_edge(col: PhysicsTestMotionResult3D, n: Vector3) -> bool:
 	if n.y < 0.3 or n.y >= FLOOR_MIN_Y:
 		return false
 	var o := col.get_collider() as CollisionObject3D
@@ -168,7 +258,7 @@ func _rounded_edge(col: KinematicCollision3D, n: Vector3) -> bool:
 
 ## 段差の自動乗り越え：上へ持ち上げ、前へ進め、下ろして床に乗れたら成功。
 ## 上がる高さ（下ろして当たった段の上の面か角の高さ。base_y から数える）は STEP_HEIGHT（＋1 cm）まで
-func _try_step(body: CharacterBody3D, rem: Vector3, base_y: float) -> bool:
+func _try_step(body: CharacterBody3D, rem: Vector3, base_y: float, excl: Array[RID]) -> bool:
 	var fwd := Vector3(rem.x, 0.0, rem.z)
 	if fwd.length() < 1e-4:
 		return false
@@ -178,38 +268,38 @@ func _try_step(body: CharacterBody3D, rem: Vector3, base_y: float) -> bool:
 	# 持ち上げる高さ：ふつうは STEP_HEIGHT。上が低い天井でふさがれていたら、天井の手前まで（段がそれより低ければ上れる）。
 	# 前は天井が足元から約 1.9 m より低いと、0.3 m の段でも持ち上げの確かめが失敗し、体が段の角に載って接地しないまま浮いてから上った
 	var lift := STEP_HEIGHT
-	var head := KinematicCollision3D.new()
-	if body.test_move(t, Vector3(0, STEP_HEIGHT, 0), head):
+	var head := _test(body, t, Vector3(0, STEP_HEIGHT, 0), excl)
+	if head != null:
 		lift = head.get_travel().y - 0.002
 		if lift < 0.05:
 			return false
 	var up := t.translated(Vector3(0, lift, 0))
-	var side := KinematicCollision3D.new()
-	if body.test_move(up, probe_fwd, side):
+	var side := _test(body, up, probe_fwd, excl)
+	if side != null:
 		# 前が横の壁（階段の手すり・壁ぎわ）でふさがれた：壁に沿う向きに変えて、もう一度だけ確かめる。
 		# 前は、壁へ斜めに歩くと階段の 1 段目を上ったあと次の段の角に載ったまま確かめが壁に当たって失敗し、
 		# 接地しないまま角の上で浮いては落ちるのを繰り返して、上りきれなかった（町の下段の階段を手すりへ斜めに）
-		var nw := Vector3(side.get_normal().x, 0.0, side.get_normal().z)
+		var nw := Vector3(side.get_collision_normal().x, 0.0, side.get_collision_normal().z)
 		if nw.length() < 1e-3:
 			return false
 		fwd = fwd.slide(nw.normalized())
 		if fwd.length() < 1e-4:
 			return false
 		probe_fwd = fwd.normalized() * maxf(fwd.length(), 0.2)
-		if body.test_move(up, probe_fwd):
+		if _test(body, up, probe_fwd, excl) != null:
 			return false
 	var ahead := up.translated(probe_fwd)
-	var res := KinematicCollision3D.new()
-	if not body.test_move(ahead, Vector3(0, -lift - 0.05, 0), res):
+	var res := _test(body, ahead, Vector3(0, -lift - 0.05, 0), excl)
+	if res == null:
 		return false
-	if res.get_normal().y < FLOOR_MIN_Y:
+	if res.get_collision_normal().y < FLOOR_MIN_Y:
 		return false
 	var landed := ahead.translated(res.get_travel())
 	if landed.origin.y - t.origin.y < 0.02:
 		return false
 	# 段の高さは、下ろして当たった所で測る。前は足元の高さで測っていて、0.2m 先では体の丸い底が角の上に載って
 	# 足元が角より低く出るので、0.38m ほどの段まで歩いて上れた
-	if res.get_position().y - base_y > STEP_HEIGHT + 0.01:
+	if res.get_collision_point().y - base_y > STEP_HEIGHT + 0.01:
 		return false
 	# 実際には求められた分だけ前へ（確かめに使った 0.2m ではなく）進め、そこで下ろす。
 	# 前は 0.2m 先の高さのまま置いたので、角の手前では体が角から浮き、次の刻みで角まで沈んで、上下に揺れた
@@ -217,11 +307,11 @@ func _try_step(body: CharacterBody3D, rem: Vector3, base_y: float) -> bool:
 	var y := landed.origin.y
 	if fwd.length() < probe_fwd.length() - 1e-4:
 		var here := up.translated(fwd)
-		var res2 := KinematicCollision3D.new()
-		if body.test_move(here, Vector3(0, -lift - 0.05, 0), res2):
+		var res2 := _test(body, here, Vector3(0, -lift - 0.05, 0), excl)
+		if res2 != null:
 			y = here.origin.y + res2.get_travel().y
 	body.position = Vector3(t.origin.x + fwd.x, y, t.origin.z + fwd.z)
-	if body.test_move(body.global_transform, Vector3.ZERO):
+	if _test(body, body.global_transform, Vector3.ZERO, excl) != null:
 		body.global_transform = t
 		return false
 	return true

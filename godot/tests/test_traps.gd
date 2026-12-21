@@ -576,6 +576,78 @@ func test_mover_spares_enemies() -> void:
 		h.free_game(g)
 
 
+## キャラクターの体（足元 feet・半径 r・高さ ht のカプセル）が、部屋の形の箱（向きの無い "box"）にめり込んだいちばん深い量（m）
+func _box_pen(g: GameSim, feet: Vector3, r: float, ht: float) -> float:
+	var worst := 0.0
+	for gm in g.room.get("geometry", []):
+		if gm.get("t", "box") != "box" or float(gm.get("yaw", 0.0)) != 0.0:
+			continue
+		var half := RoomGeo.v3(gm.size) * 0.5
+		var c := RoomGeo.v3(gm.pos) + Vector3(0, half.y, 0)
+		for k in 5:
+			var d := feet + Vector3(0, r + (ht - 2.0 * r) * k / 4.0, 0) - c
+			var q := Vector3(absf(d.x) - half.x, absf(d.y) - half.y, absf(d.z) - half.z)
+			var sd := Vector3(maxf(q.x, 0.0), maxf(q.y, 0.0), maxf(q.z, 0.0)).length() + minf(maxf(q.x, maxf(q.y, q.z)), 0.0)
+			worst = maxf(worst, r - sd)
+	return worst
+
+
+## 敵の体に重なったハルも、敵も、壁・床の中へ押し込まれない（縦坑 r16 の底の、北の隠れた壁ぎわの北東・北西の角と、南東の角）。
+## 重なった体をどう離すかは Phys.move_character（重なった体はその動きで数えず、壁で止まる動きで押し離す）。
+## 前は突進中の突撃型（ハルの体をすり抜ける）がハルの中で止まると、次の動きで物理エンジンのめり込みの戻しがハルを壁・床を確かめずに押し出し、
+## 薄い壁の箱の中・床の下（中が空の箱なので出られない）へ入れた（北東の角で 0.29 m、突撃型に押されて床の下 0.43 m）。打ち上げられた盾型も同じ（0.30 m）
+func test_overlap_never_pushes_into_corner() -> void:
+	var main: Array = GameSim.CH1_ORDER.filter(func(f): return f != "ch1.shortcut_open")
+	var flags: Array = main.slice(0, main.find("ch1.ordo_restarted") + 1) + ["ch1.r16.cleared"]
+	# 北東・北西の角（北の隠れた壁 z=-2.04 と横の壁）と、南東の角（南の壁と柱）。南西の角には木箱がある
+	var corners := [[Vector3(5.2, 0.02, -1.6), Vector3(1, 0, -1).normalized()], [Vector3(-5.2, 0.02, -1.6), Vector3(-1, 0, -1).normalized()],
+		[Vector3(5.2, 0.02, 5.2), Vector3(1, 0, 1).normalized()]]
+	var worst := [0.0, ""]
+	for cn in corners:
+		for kind in ["overlap", "charge", "shield"]:
+			var g := _game("ch1.r16", flags)
+			g.god_mode = false
+			await h.settle()
+			var p: Vector3 = cn[0]
+			var dir: Vector3 = cn[1]
+			var yaw := U.dir_to_yaw(dir.x, dir.z)
+			g.player.teleport(p, yaw)
+			g.cam.yaw = yaw
+			g.player.hp = 9999.0
+			await h.run(g, 2, {})
+			var e: Enemy
+			var input := {}
+			match kind:
+				"overlap":
+					# 突撃型の体（半径 0.6 m）がハルの体に 0.5 m 重なったまま、ハルは角へ押し続ける
+					e = g.add_enemy("charger", p - dir * 0.45, yaw)
+					e.passive = true
+					input = {"move_y": 1.0}
+				"charge":
+					e = g.add_enemy("charger", p - dir * 3.5, yaw)
+					e.set("_charge_dir", dir)
+					e.set_state("attack")
+				"shield":
+					g.player.teleport(Vector3(0, 20.0, -4.0), 0.0)
+					e = g.add_enemy("shield", p - dir * 1.2 + Vector3(0, 0.03, 0), yaw)
+					e.passive = true
+			await h.settle()
+			if kind == "shield":
+				e.vel = dir * 3.0 + Vector3(0, 6.0, 0)
+				e.set("_grounded", false)
+			await h.run(g, 60, func(_i):
+				var bs: Vector2 = e.body_size()
+				var pens := [_box_pen(g, e.pos, bs.x, bs.y), 0.0 if kind == "shield" else _box_pen(g, g.player.pos, Player.RADIUS, Player.HEIGHT)]
+				var low := -minf(e.pos.y, 0.0 if kind == "shield" else g.player.pos.y)
+				var m := maxf(maxf(pens[0], pens[1]), low)
+				if m > worst[0]:
+					worst[0] = m
+					worst[1] = "%s %s：%s y=%.2f・ハル y=%.2f（めり込み 敵 %.3f・ハル %.3f）" % [str(p), kind, e.kind, e.pos.y, g.player.pos.y, pens[0], pens[1]]
+				return input)
+			h.free_game(g)
+	h.expect(worst[0] < 0.05, "重なった体・突進・打ち上げで、ハルも敵も壁・床の中へ入らない（いちばん深い %.3f m：%s）" % [worst[0], worst[1]])
+
+
 ## 崩落床 r05 の崩落の自動保存：最後に書く保存は、B2 に落ちたフラグ（ch1.fell_to_b2）と新しい目的を持つ。
 ## 前は r06 に着いたときだけ保存し、フラグと目的はその約 3 秒後に付いたので、その間にアプリが終わると古い目的のまま再開した
 func test_collapse_autosave_has_flag() -> void:
