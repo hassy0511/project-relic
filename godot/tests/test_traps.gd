@@ -291,6 +291,9 @@ func test_r14_reachable_in_every_order() -> void:
 			g.story.flags.clear()
 			for k in s + 1:
 				g.set_flag(main[k])
+			# 禁足扉（町の下段の扉）：ヤーナが父の銃を渡すときに開ける（夜の禁足扉。ニコを追う間に開いた扉は、救ったあと閉じる）
+			if s >= spark:
+				g.set_flag("ch1.gate_open")
 			if at >= 0 and at <= s:
 				g.set_flag("ch1.shortcut_open")
 			g.drain_events()
@@ -302,7 +305,7 @@ func test_r14_reachable_in_every_order() -> void:
 			elif s >= spark:
 				h.expect(open == lever, "%s：再始動の前は、レバーを引いたときだけ近道が開く（開いている %s）" % [what, open])
 			if s >= drill:
-				var seen := _rooms_by_exits(g, "ch1.mid")
+				var seen: Dictionary = await _rooms_by_exits(g, "ch1.mid")
 				h.expect(seen.has("ch1.r14"), "%s：町から隠し部屋 r14 へ行ける（行ける部屋 %d）" % [what, seen.size()])
 			if s >= restart:
 				# 帰り道：再始動の後に町から行けるどの部屋からも、出口をたどって町へ戻れる。
@@ -311,9 +314,11 @@ func test_r14_reachable_in_every_order() -> void:
 				for f in ["ch1.r07.seal_open", "ch1.r08.trained", "ch1.r09.cleared", "switch.ch1.r10.valve", "cleared.r10_w1"]:
 					g.set_flag(f)
 				var stuck: Array = []
-				for rid in _rooms_by_exits(g, "ch1.mid"):
-					if not _rooms_by_exits(g, rid).has("ch1.mid"):
-						stuck.append(rid)
+				var states: Dictionary = await _exit_states(g, "ch1.mid")
+				for k in states:
+					var back: Dictionary = await _rooms_by_exits(g, states[k][0], states[k][1])
+					if not back.has("ch1.mid"):
+						stuck.append(k)
 				h.expect(stuck.is_empty(), "%s：町から行けるどの部屋からも町へ戻れる（戻れない部屋 %s）" % [what, stuck])
 			cases += 1
 	h.free_game(g)
@@ -326,6 +331,28 @@ func test_r14_reachable_in_every_order() -> void:
 		h.expect(await _walks_through(fl, p[0], p[1], p[2]), "%s に %s から入って、%s への出口へ歩いて行ける" % [p[1], p[0], p[2]])
 	h.expect(await _walks_through(late, "ch1.r17", "ch1.r12", "", Vector3(-8.5, 0, -14)), "r12 のひびの壁（壊す前）の前まで行ける")
 	h.expect(await _walks_through(late, "ch1.r12", "ch1.r14", "", Vector3(0, 0.8, 0)), "r14 の入口からライフコアの所へ行ける")
+
+
+## 部屋のつながりの調べ（_rooms_by_exits）は、閉じた扉もゲームと同じ決まりで見る：禁足扉（町の下段の扉。鍵 ch1.gate_open）が閉じている間は
+## 町から遺構 r01 へ行けず、開くと行ける。換気室 r04 の扉（弁 2 つで開く）が閉じている間は、r04 の奥の崩落床の部屋 r05 へ行けない。
+## 前は出口だけを見て扉を見なかったので、扉がふさぐ道も「行ける」と数えた（門が閉じていても r01 へ行けるとみなした）
+func test_exit_graph_honours_doors() -> void:
+	var main: Array = GameSim.CH1_ORDER.filter(func(f): return f != "ch1.shortcut_open")
+	var g := _game("ch1.mid", main.slice(0, main.find("ch1.scolded") + 1), true)
+	await h.settle()
+	var seen: Dictionary = await _rooms_by_exits(g, "ch1.mid")
+	h.expect(seen.has("ch1.lower") and not seen.has("ch1.r01"), "禁足扉が閉じている間、町から遺構 r01 へは行けない（%s）" % [seen.keys()])
+	# 夜、ヤーナが父の銃を渡して禁足扉を開ける
+	g.set_flag("ch1.got_spark")
+	g.set_flag("ch1.gate_open")
+	seen = await _rooms_by_exits(g, "ch1.mid")
+	h.expect(seen.has("ch1.r01") and seen.has("ch1.r04"), "禁足扉が開くと遺構へ行ける（%s）" % [seen.keys()])
+	h.expect(not seen.has("ch1.r05"), "換気室 r04 の扉が閉じている間は、奥の r05 へ行けない（%s）" % [seen.keys()])
+	g.set_flag("switch.ch1.r04.v1")
+	g.set_flag("switch.ch1.r04.v2")
+	seen = await _rooms_by_exits(g, "ch1.mid")
+	h.expect(seen.has("ch1.r05"), "弁を 2 つ撃つと扉が開き、r05 へ行ける（%s）" % [seen.keys()])
+	h.free_game(g)
 
 
 ## 実際のゲームで、近道のエレベーター（r02 の東の扉）へ歩いて入る：レバーを引かないまま、オルドの再始動の前（ボスを倒した所まで）は
@@ -733,20 +760,84 @@ func _exit_ok(g: GameSim, rid: String, p: Dictionary) -> bool:
 	return false
 
 
-## 出口だけをたどって、部屋 from から行ける部屋（今のフラグで通れる出口だけ）
-func _rooms_by_exits(g: GameSim, from: String) -> Dictionary:
-	var seen := {from: true}
-	var q: Array = [from]
+## 出口だけをたどって、部屋 from から行ける部屋（今のフラグで通れる出口だけ）。spawn は from の中の始まりの目印（"" は部屋のどこからでも）
+func _rooms_by_exits(g: GameSim, from: String, spawn := "") -> Dictionary:
+	var seen := {}
+	var states: Dictionary = await _exit_states(g, from, spawn)
+	for k in states:
+		seen[states[k][0]] = true
+	return seen
+
+
+## 出口だけをたどって、部屋 from（の目印 spawn）から行ける所。"部屋|入った目印" → [部屋, 目印]。
+## 閉じた扉（_door_closed：ゲームと同じ開く決まり）のある部屋では、入った出口の目印から、扉を置いたまま形の調べ（ReachScan）で
+## 行ける出口だけをたどる（_exits_reached）。扉の閉じていない部屋は、目印を区別しない（"部屋|"）。
+## 前は扉を見ず、閉じた禁足扉（町の下段）の奥の遺構 r01 も行けるとみなした
+func _exit_states(g: GameSim, from: String, spawn := "") -> Dictionary:
+	var first := "%s|%s" % [from, spawn if not _closed_doors(g, from).is_empty() else ""]
+	var states := {first: [from, spawn]}
+	var q: Array = [[from, spawn]]
 	while not q.is_empty():
-		var rid: String = q.pop_front()
+		var st: Array = q.pop_front()
+		var rid: String = st[0]
+		var reach = await _exits_reached(g, rid, st[1])
 		for p in g.world.room(rid).get("props", []):
 			if p.type != "exit" or not _exit_ok(g, rid, p):
 				continue
+			if reach != null and not reach.has(p.id):
+				continue
 			var to: String = g.world.resolve(p.to, rid)
-			if not seen.has(to):
-				seen[to] = true
-				q.append(to)
-	return seen
+			var sp := String(p.get("spawn", "start"))
+			var key := "%s|%s" % [to, sp if not _closed_doors(g, to).is_empty() else ""]
+			if not states.has(key):
+				states[key] = [to, sp]
+				q.append([to, sp])
+	return states
+
+
+## 部屋 rid の扉のうち、今のフラグで閉じたままの扉の id（GameSim と同じ決まり：開いた扉のフラグ door.<id> か "open" なら開いている。
+## 鍵の条件 lock が真なら、自動の扉（opens: auto）はひとりでに開き（GameSim._update_world_objects）、調べて開ける扉は調べれば開く
+## （GameSim._interact。片側からしか開けられない扉 side は、どちら側にいるか分からないので閉じたままとみなす））
+func _closed_doors(g: GameSim, rid: String) -> Array:
+	var out: Array = []
+	for p in g.world.room(rid).get("props", []):
+		if p.type != "door" or g.flag("door." + String(p.id)) or bool(p.get("open", false)):
+			continue
+		if Cond.eval(p.get("lock"), g) and (String(p.get("opens", "interact")) == "auto" or String(p.get("side", "any")) == "any"):
+			continue
+		out.append(String(p.id))
+	return out
+
+
+var _reach_cache := {}
+
+
+## 閉じた扉のある部屋 rid に目印 spawn から入って、扉を置いたまま歩いて・跳んで行ける出口（出口の id → true）。
+## 閉じた扉が無い部屋と、始まりの目印が分からない（spawn が ""）ときは null（どの出口へも行けるとみなす）。
+## 部屋・目印・閉じた扉の組ごとに覚えておく（フラグで変わる足場・住人の違いは見ない）
+func _exits_reached(g: GameSim, rid: String, spawn: String):
+	var closed := _closed_doors(g, rid)
+	if closed.is_empty() or spawn == "":
+		return null
+	var key := "%s|%s|%s" % [rid, spawn, ",".join(closed)]
+	if _reach_cache.has(key):
+		return _reach_cache[key]
+	var flags: Array = g.story.flags.keys().filter(func(k): return g.story.flags[k])
+	var g2 := _game(rid, flags, true)
+	for d in g2.doors.duplicate():
+		if not closed.has(d.id):
+			g2.open_door(d.id, false)
+	await h.settle()
+	var scan := ReachScan.new(g2, {"dash": g2.has_ability("dash"), "from": [g2.marker(spawn).pos]})
+	scan.run()
+	var out := {}
+	for x in g2.exits:
+		if scan.reaches_exit(x):
+			out[x.id] = true
+	h.free_game(g2)
+	await h.tree.physics_frame
+	_reach_cache[key] = out
+	return out
 
 
 ## 部屋 rid に、部屋 prev からの出口で入って（その出口の spawn の目印から）、部屋 next への出口（next が空なら位置 goal の近く）へ
