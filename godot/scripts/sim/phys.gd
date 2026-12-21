@@ -138,8 +138,8 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		base_y = body.position.y if along_floor else minf(base_y, body.position.y)
 		if col == null:
 			break
-		var n := col.get_collision_normal()
-		var rem := col.get_remainder()
+		var n := col.normal
+		var rem := col.remainder
 		along_floor = n.y >= FLOOR_MIN_Y
 		var corner := false
 		if n.y >= FLOOR_MIN_Y:
@@ -165,14 +165,14 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		motion = slid
 	# 地面への吸着（接地中だけ）
 	if on_ground:
-		var down := _test(body, body.global_transform, Vector3(0, -SNAP, 0), excl)
-		if down != null and down.get_collision_normal().y >= FLOOR_MIN_Y:
-			body.position += down.get_travel()
+		var down := _move(body, Vector3(0, -SNAP, 0), excl, true)
+		if down != null and down.normal.y >= FLOOR_MIN_Y:
+			body.position += down.travel
 			hit_floor = true
 	var grounded := hit_floor
 	if not grounded:
-		var probe := _test(body, body.global_transform, Vector3(0, -0.03, 0), excl)
-		grounded = probe != null and probe.get_collision_normal().y >= FLOOR_MIN_Y and delta.y <= 0.01
+		var probe := _move(body, Vector3(0, -0.03, 0), excl, true)
+		grounded = probe != null and probe.normal.y >= FLOOR_MIN_Y and delta.y <= 0.01
 	return {"moved": body.position - start, "grounded": grounded}
 
 
@@ -189,13 +189,47 @@ func _test(body: CharacterBody3D, from: Transform3D, motion: Vector3, exclude: A
 	return r if PhysicsServer3D.body_test_motion(body.get_rid(), p, r) else null
 
 
-## 体を motion だけ動かす（当たったら手前で止まる。move_and_collide と同じ）。当たったら結果を返す
-func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID]) -> PhysicsTestMotionResult3D:
+## 動かしたときの当たり（_move）：当たった面の向き・残りの動き・当たった物
+class Hit:
+	var normal: Vector3
+	var travel: Vector3
+	var remainder: Vector3
+	var collider: Object
+
+
+## 体を motion だけ動かす（当たったら手前で止まる。move_and_collide と同じ。test_only なら動かさずに確かめるだけ）。
+## 当たったら Hit を、当たらなければ null を返す。
+## move_and_collide と同じく、めり込みの戻しで動きの向きから横へずれた分が余白ほどしかなければ、動きの向きへ戻す
+## （Godot の PhysicsBody3D の「すべりの打ち消し」。床に立って押し続けても、戻しの分だけ横へすべらない）
+func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_only := false) -> Hit:
 	var r := PhysicsTestMotionResult3D.new()
 	var from := body.global_transform
-	var hit := _test(body, from, motion, exclude, r)
-	body.global_transform = from.translated(r.get_travel())
-	return hit
+	var colliding := _test(body, from, motion, exclude, r) != null
+	var travel := r.get_travel()
+	var remainder := r.get_remainder()
+	var mlen := motion.length()
+	var precision := 0.001
+	var cancel := true
+	if colliding:
+		precision += mlen * (r.get_collision_unsafe_fraction() - r.get_collision_safe_fraction())
+		if r.get_collision_depth() > 0.001 + precision:
+			cancel = false
+	if cancel:
+		var mn := motion / mlen if mlen > 0.00001 else Vector3.ZERO
+		var along := travel.dot(mn)
+		if (travel - mn * along).length() < 0.001 + precision:
+			travel = mn * along
+			remainder = motion - travel
+	if not test_only:
+		body.global_transform = from.translated(travel)
+	if not colliding:
+		return null
+	var h := Hit.new()
+	h.normal = r.get_collision_normal()
+	h.travel = travel
+	h.remainder = remainder
+	h.collider = r.get_collider()
+	return h
 
 
 ## 体（カプセル）が深さ OVERLAP_MIN より深く重なっている、layers のキャラクターの体。
@@ -249,10 +283,10 @@ func _capsule(body: CharacterBody3D) -> CapsuleShape3D:
 ## 壁とみなす向き（y が 0.3 未満）と同じく、段差の自動乗り越えを試す。前はどちらにもならず、角に押し当てたまま止まった（N13、2026-11-05）。
 ## 45 度より急な坂も同じ向きになるが、乗り越えは下ろした先が床（45 度まで）のときだけ成功するので、急な坂は今までどおり上れない。
 ## 試すのは地形・壊せる物の角だけ（キャラクターの体の丸い頭・肩には乗らない）
-func _rounded_edge(col: PhysicsTestMotionResult3D, n: Vector3) -> bool:
+func _rounded_edge(col: Hit, n: Vector3) -> bool:
 	if n.y < 0.3 or n.y >= FLOOR_MIN_Y:
 		return false
-	var o := col.get_collider() as CollisionObject3D
+	var o := col.collider as CollisionObject3D
 	return o != null and (o.collision_layer & (ENEMY | PLAYER)) == 0
 
 
