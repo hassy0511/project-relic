@@ -926,7 +926,7 @@ func _mover_overlaps_player(m: Props.Mover, pos: Vector3) -> bool:
 ## 足場の上（縁の外 Player.GROUND_EDGE まで：立っていられる所）の体は運ぶ。縁の外 0.15 m の余裕に掛かった体は、
 ## 足元に足場のほかの床が無く、足場が下がるときだけ運ぶ（宙に残さない）。上がる足場は、余裕に掛かった体を運ばず、
 ## 体に重なるならその手前で待つ（_mover_overlaps）。前は余裕に掛かった体も持ち上げたので、上り下りする足場の横・南の縁に立つと、
-## ハルが足場の角に載ったまま持ち上げられ（縦坑 r16 のリフトの南の縁で 1.2 m）、端で止まった足場の角の上に残った
+## ハルが足場の角に載ったまま持ち上げられ（縦坑 r16 のリフトの南の縁で約 0.5 m）、端で止まった足場の角の上に残った
 func mover_rides(m: Props.Mover, feet: Vector3, up: bool) -> bool:
 	if m.carries(feet, Player.GROUND_EDGE):
 		return true
