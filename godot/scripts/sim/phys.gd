@@ -134,7 +134,7 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 	for i in 4:
 		if motion.length_squared() < 1e-10:
 			break
-		var col := _move(body, motion, excl)
+		var col := _move(body, motion, excl, false, not on_ground and (body.collision_layer & PLAYER) != 0)
 		base_y = body.position.y if along_floor else minf(base_y, body.position.y)
 		if col == null:
 			break
@@ -199,9 +199,12 @@ class Hit:
 
 ## 体を motion だけ動かす（当たったら手前で止まる。move_and_collide と同じ。test_only なら動かさずに確かめるだけ）。
 ## 当たったら Hit を、当たらなければ null を返す。
-## move_and_collide と同じく、めり込みの戻しで動きの向きから横へずれた分が余白ほどしかなければ、動きの向きへ戻す
-## （Godot の PhysicsBody3D の「すべりの打ち消し」。床に立って押し続けても、戻しの分だけ横へすべらない）
-func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_only := false) -> Hit:
+## cancel_slide（空中のハル）なら、move_and_collide と同じく、めり込みの戻しで動きの向きから横へずれた分が余白ほどしかなければ、
+## 動きの向きへ戻す（Godot の PhysicsBody3D の「すべりの打ち消し」）。打ち消さないと、落ちて縁の角に触れた体が戻しで角の上に
+## 押し上げられ続け、宙に止まった（オープニングの部屋の段の縁、中段の箱の縁：test_ch1_rooms_no_traps）。
+## 接地中と敵の体は打ち消さない：打ち消すと、落ちて壁の角に当たった体の壁からの戻しが消えて床・壁の中へ入り、
+## そのまま少しずつ沈んだ（打ち上げた盾型が縦坑 r16 の隠れた壁ぎわの角で 0.16 m：test_overlap_never_pushes_into_corner）
+func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_only := false, cancel_slide := false) -> Hit:
 	var r := PhysicsTestMotionResult3D.new()
 	var from := body.global_transform
 	var colliding := _test(body, from, motion, exclude, r) != null
@@ -209,8 +212,8 @@ func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_onl
 	var remainder := r.get_remainder()
 	var mlen := motion.length()
 	var precision := 0.001
-	var cancel := true
-	if colliding:
+	var cancel := cancel_slide
+	if cancel and colliding:
 		precision += mlen * (r.get_collision_unsafe_fraction() - r.get_collision_safe_fraction())
 		if r.get_collision_depth() > 0.001 + precision:
 			cancel = false
