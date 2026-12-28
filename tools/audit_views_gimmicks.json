@@ -53,7 +53,7 @@
 {"name": "r19_side", "room": "ch1.r19", "spawn": "from_r18", "at": [12, 0, 4], "look": [-8, 0, -2], "pitch": 8, "wait": 24},
 {"name": "r19_pillars", "room": "ch1.r19", "spawn": "from_r18", "at": [0, 0, 9.5], "look": [0, 1, 0], "pitch": 6, "wait": 24},
 {"name": "r19_broken", "room": "ch1.r19", "spawn": "from_r18", "at": [0, 0, 9.5], "look": [0, 1, 0], "pitch": 6, "wait": 60, "break": ["ch1.r19.pillar_0", "ch1.r19.pillar_3"]},
-{"name": "r19_furnace", "room": "ch1.r19", "spawn": "from_r20", "eye": [0.8, 2.6, -7.6], "target": [0, 2.4, -15], "at": [0, 0, 11.5], "wait": 30, "enemies_at": [0, 0, 5]},
+{"name": "r19_furnace", "room": "ch1.r19", "spawn": "from_r20", "eye": [0.8, 2.6, -7.6], "target": [0, 2.4, -15], "at": [0, 0, -1], "wait": 30, "flags": ["ch1.boss_defeated"], "drop": ["ch1.boss_defeated"]},
 {"name": "r19_furnace_open", "room": "ch1.r19", "spawn": "from_r20", "eye": [0.8, 2.6, -7.6], "target": [0, 2.4, -15], "at": [0, 0, -1], "wait": 30, "flags": ["ch1.boss_defeated", "door.ch1.r19.furnace"]},
 {"name": "tg_shoot", "room": "ch1.training", "spawn": "start", "at": [-1.6, 0, 9.5], "look": [0, 1, 18], "pitch": 4, "wait": 30},
 {"name": "tg_debris", "room": "ch1.training", "spawn": "start", "at": [-7, 0, 36], "look": [-7, 0, 44], "pitch": 8, "wait": 30},
