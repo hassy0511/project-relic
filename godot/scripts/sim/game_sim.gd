@@ -922,14 +922,37 @@ func _mover_overlaps_player(m: Props.Mover, pos: Vector3) -> bool:
 	return _mover_overlaps(m, pos, player.pos, Player.RADIUS, Player.HEIGHT)
 
 
+## 体（足元 feet）を足場 m が運ぶか（乗っているか）。up は足場が上がる刻み。
+## 足場の上（縁の外 Player.GROUND_EDGE まで：立っていられる所）の体は運ぶ。縁の外 0.15 m の余裕に掛かった体は、
+## 足元に足場のほかの床が無く、足場が下がるときだけ運ぶ（宙に残さない）。上がる足場は、余裕に掛かった体を運ばず、
+## 体に重なるならその手前で待つ（_mover_overlaps）。前は余裕に掛かった体も持ち上げたので、上り下りする足場の横・南の縁に立つと、
+## ハルが足場の角に載ったまま持ち上げられ（縦坑 r16 のリフトの南の縁で約 0.5 m）、端で止まった足場の角の上に残った
+func mover_rides(m: Props.Mover, feet: Vector3, up: bool) -> bool:
+	if m.carries(feet, Player.GROUND_EDGE):
+		return true
+	if up or not m.carries(feet):
+		return false
+	return not _floor_below(feet, m)
+
+
+## 足元（feet）の真下 0.4 m までに、足場 m のほかの床があるか
+func _floor_below(feet: Vector3, m: Props.Mover) -> bool:
+	var ex: Array[RID] = []
+	if m.body != null and is_instance_valid(m.body):
+		ex.append(m.body.get_rid())
+	var hit := phys.raycast(feet + Vector3(0, 0.3, 0), Vector3.DOWN, 0.7, Phys.TERRAIN | Phys.BREAKABLE | Phys.PROP, ex)
+	return not hit.is_empty()
+
+
 ## 足場に乗っている敵と、乗らずに足場の通り道にいる敵。体は物理の筒の大きさで見る（Enemy.body_size）
 func _mover_enemies(m: Props.Mover, newpos: Vector3) -> Dictionary:
 	var riders: Array = []
 	var blocked := false
+	var up := newpos.y > m.pos.y
 	for e in enemies:
 		if not e.alive or e.body == null or not is_instance_valid(e.body):
 			continue
-		if m.carries(e.pos):
+		if mover_rides(m, e.pos, up):
 			riders.append(e)
 			continue
 		var bs: Vector2 = e.body_size()
@@ -947,7 +970,8 @@ func _update_movers(dt: float) -> void:
 			"toggle":
 				target_t = 1.0 if run else 0.0
 			"ride":
-				# 動き出すのは足元が足場の上（縁の外の余裕なし）に来てから。動いている間は縁に掛かっていても運ぶ。
+				# 動き出すのは足元が足場の上（縁の外の余裕なし）に来てから。動き出した後は、縁の外 0.15 m までにいる間は終点へ進む
+				# （体を運ぶかは mover_rides）。
 				# 前は縁の外 0.15 m まで乗ったとみなして動き出したので、縦坑 r16 の上の足場の縁（リフトの 2 cm 手前）に立つと、
 				# リフトが 0.4 m 下りては戻るのを繰り返した
 				target_t = 1.0 if run and riding and (m.t > 0.0 or m.carries(player.pos, 0.0)) else 0.0
@@ -966,6 +990,8 @@ func _update_movers(dt: float) -> void:
 			continue
 		var newpos: Vector3 = m.at_t(nt)
 		var delta: Vector3 = newpos - m.pos
+		# 運ぶかは、動く向きで決める（mover_rides。上がるときは、縁の余裕に掛かっただけの体を角に載せて持ち上げない）
+		riding = not player.dead and mover_rides(m, player.pos, delta.y > 0.0)
 		if not riding and not player.dead and _mover_overlaps_player(m, newpos):
 			# 乗っていないハルの体に重なる所へは動かない（ハルがどくまで待つ）。前は歯車の間の低いリフトが、下に立ったハルの上へ
 			# 下りてきて体を床の中へ押し込み、床の板の中に挟まって動けなくなった（2026-10-15）
@@ -990,6 +1016,9 @@ func _update_movers(dt: float) -> void:
 		m.t = nt
 		m.pos = newpos
 		m.body.position = newpos + Vector3(0, m.size.y * 0.5, 0)
+		# 当たりの形もこの刻みのうちに動かす。位置を入れるだけだと次の刻みまで物理に届かず、この後のハル・敵の動きが前の高さの足場に
+		# 吸い付くので、上がる足場では 1 刻み分（r16 のリフトで 7.5 cm）沈んで乗り、縁では沈んだ体が横へ押し出されて落ちた
+		PhysicsServer3D.body_set_state(m.body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, m.body.global_transform)
 
 
 ## 置いてある拾い物・自動で開く扉・出口

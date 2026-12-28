@@ -14,6 +14,8 @@ extends RefCounted
 ##   res = { stuck: [ { pos, y0, y1, nodes, box: [x0, z0, x1, z1] } ], hard: [同じ形], hangs: [ { pos, from, wedged } ], nodes, comps, reached, ms }
 ##   scan.explain(位置)：始まりからその所までのたどり方（説明用）
 ##   ReachScan.new(game, {"from": [位置...]}) で始まりを決めると、scan.reaches_exit(出口)・scan.reaches_near(位置, 半径) で、そこから行けるかを見られる
+##   scan.restart(位置)：run の後に、始まりを変えて行ける所だけを調べ直す（同じ部屋の目印を順に調べるとき）
+##   res.no_floor：足元に床が無い始まりの位置（あれば、その目印に着いたハルは落ちる）
 ## 候補探しの道具（tests/scan_traps.gd）と、回帰のテスト（tests/test_traps.gd）に使う。
 
 ## 第 1 章の部屋 → 本筋の段階の名前 → 立てるフラグ（そこにいるときの扉・住人・使える力。ダッシュは GameSim.has_ability が本筋のフラグから決める）
@@ -134,6 +136,10 @@ var _fwd := PackedByteArray()
 var _prev := {}
 ## 奈落へ落ちられるまとまり
 var to_void := {}
+## 落ちる・跳ぶ道をもう調べたまとまり（_forward）
+var _expanded := {}
+## 足元に床が無い始まり（目印・中継地点・opts の "from"）の位置。前は黙って飛ばしたので、穴の上の目印（r12 の from_r13）に気づかなかった
+var no_floor: Array = []
 var hangs: Array = []
 
 
@@ -1017,10 +1023,13 @@ func _judge() -> Dictionary:
 	if opts.has("from"):
 		starts = opts.from
 	var start_comps := {}
+	no_floor.clear()
 	for p in starts:
-		var id := _node_near(p.x, top_below(p.x, p.z, p.y + 0.4), p.z)
-		if id >= 0:
-			start_comps[comp[id]] = true
+		var sc := _start_comp(p)
+		if sc >= 0:
+			start_comps[sc] = true
+		else:
+			no_floor.append(p)
 	# 行き先：出口の中、目印・中継地点のまわり 1 m
 	var goal := PackedByteArray()
 	goal.resize(ncomp)
@@ -1033,25 +1042,7 @@ func _judge() -> Dictionary:
 			if absf(p.y - s.y) < 0.6 and Vector2(p.x - s.x, p.z - s.z).length() < 1.0:
 				goal[comp[u]] = 1
 	# 前へ：始まりから行けるまとまり
-	var fwd := PackedByteArray()
-	fwd.resize(ncomp)
-	var q: Array = start_comps.keys()
-	for c in q:
-		fwd[c] = 1
-	var qi := 0
-	var tj := Time.get_ticks_msec()
-	while qi < q.size():
-		var c: int = q[qi]
-		qi += 1
-		_drops_from(c)
-		_jumps_from(c)
-		for b in cedges[c]:
-			if fwd[b] == 0:
-				fwd[b] = 1
-				_prev[b] = c
-				q.append(b)
-	if opts.get("verbose", false):
-		print("    jumps from %d reached groups: %d ms" % [q.size(), Time.get_ticks_msec() - tj])
+	var fwd := _forward(start_comps.keys())
 	_fwd = fwd
 	# 奈落へ落ちられるまとまり（前へたどる間に、縁から落ちる道で見つかる）も行き先
 	for c in to_void:
@@ -1081,7 +1072,48 @@ func _judge() -> Dictionary:
 		if fwd[hg.comp] == 1:
 			hang_out.append(hg)
 	return {"stuck": stuck, "hard": hard_out, "hangs": hang_out, "nodes": nx.size(), "comps": ncomp, "starts": start_comps.size(),
-		"reached": Array(fwd).count(1)}
+		"reached": Array(fwd).count(1), "no_floor": no_floor.duplicate()}
+
+
+## 始まりの位置 p の足元の床のまとまり（床が無ければ -1）
+func _start_comp(p: Vector3) -> int:
+	var id := _node_near(p.x, top_below(p.x, p.z, p.y + 0.4), p.z)
+	return comp[id] if id >= 0 else -1
+
+
+## まとまり from から行けるまとまり。まとまりから出る道（落ちる・跳ぶ）は、初めてたどるときに 1 度だけ調べる
+func _forward(from: Array) -> PackedByteArray:
+	var fwd := PackedByteArray()
+	fwd.resize(ncomp)
+	var q: Array = from.duplicate()
+	for c in q:
+		fwd[c] = 1
+	var qi := 0
+	var tj := Time.get_ticks_msec()
+	while qi < q.size():
+		var c: int = q[qi]
+		qi += 1
+		if not _expanded.has(c):
+			_expanded[c] = true
+			_drops_from(c)
+			_jumps_from(c)
+		for b in cedges[c]:
+			if fwd[b] == 0:
+				fwd[b] = 1
+				_prev[b] = c
+				q.append(b)
+	if opts.get("verbose", false):
+		print("    jumps from %d reached groups: %d ms" % [q.size(), Time.get_ticks_msec() - tj])
+	return fwd
+
+
+## 始まりを位置 p だけにして、行ける所を調べ直す（run の後に呼ぶ。形・道は作り直さないので速い）。以後の reaches_exit・reaches_near は p からになる。
+## p の足元に床が無ければ false（どこへも行けない）
+func restart(p: Vector3) -> bool:
+	var c := _start_comp(p)
+	_prev.clear()
+	_fwd = _forward([c] if c >= 0 else [])
+	return c >= 0
 
 
 ## 行き先へ戻れるまとまり（後ろへたどる）。safe なら限界の跳び（hard）を使わない

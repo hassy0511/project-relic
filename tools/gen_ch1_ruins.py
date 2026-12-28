@@ -3,14 +3,37 @@
 
 灰色の箱の部屋を、寸法の表（docs/design/30_レベルデザイン設計.md 4.4）から組むための道具。
 出力の JSON が正本：細かい直しは JSON を直接編集してよい（その場合はこのスクリプトを再実行しない）。
-使い方：python3 tools/gen_ch1_ruins.py
+今の JSON には手で足した見た目（skin・dress・kit など）が入っているので、そのままでは上書きを断る。
+使い方：python3 tools/gen_ch1_ruins.py --out build/gen_ch1_ruins.json   （比べるために別のファイルへ書く）
+　　　　python3 tools/gen_ch1_ruins.py --force                          （手で足した見た目を捨てて、正本を作り直す）
 """
+import argparse
 import json
 import math
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "godot", "content", "areas", "ch1_ruins.json")
+MASTER = os.path.join(ROOT, "godot", "content", "areas", "ch1_ruins.json")
+
+ap = argparse.ArgumentParser(description="第 1 章の遺構の部屋データ（灰色の箱）を作る")
+ap.add_argument("--out", default=MASTER, help="書き出す先（省くと正本 godot/content/areas/ch1_ruins.json）")
+ap.add_argument("--force", action="store_true", help="手で足した見た目の入った JSON でも上書きする（見た目は消える）")
+ARGS = ap.parse_args()
+OUT = ARGS.out
+
+
+def dressed(path):
+    """path の部屋データに、この道具が書かない手作業の見た目（部屋の dress・kit、形の skin・dress）が入っているか"""
+    if not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8") as f:
+        rooms = json.load(f).get("rooms", {})
+    return any("dress" in r or "kit" in r or any("dress" in g for g in r.get("geometry", [])) for r in rooms.values())
+
+
+if not ARGS.force and dressed(OUT):
+    raise SystemExit("書き出しを止めた：%s には手で足した見た目が入っている。比べるだけなら --out で別のファイルへ、"
+                     "見た目を捨てて作り直すなら --force" % os.path.relpath(OUT, ROOT))
 
 # 階層ごとの色（壁・床／出っ張り／配管／光）
 LAYER = {
@@ -374,7 +397,7 @@ r.shell(16, 48, 38, y=-36, openings=[{"side": "w", "at": -14, "w": 4, "h": 4, "y
 r.box(0, -36, -14, 16, 36, 8, "#6a5a48")      # 手前の足場（上面 y=0、z -18〜-10）
 r.box(0, -36, 17, 16, 36, 4, "#6a5a48")       # 奥の足場（z 15〜19）
 r.start("from_r11", 0, 0, -16, 0)
-r.marker("from_r13", 0, 0, 14.5, 180)
+r.marker("from_r13", 0, 0, 16, 180)     # 奥の足場の上（出口 z 17 の 1 m 手前。前は z=14.5 で足場とピストンの間の穴の上にあり、[13] から戻ると落ち続けた）
 r.marker("from_r17", 5.5, 0, -14, 270)
 r.marker("from_r14", -5.5, 0, -14, 90)
 r.exit("to_r11", "r11", "from_r12", 0, 0, -18, size=(6, 4, 2))
@@ -475,9 +498,9 @@ r.marker("from_r18", 0, 0, 3.0, 180)
 r.exit("to_r15", "r15", "from_r16", 0, 20.0, -5.0, size=(5, 4, 1.4))
 r.exit("to_r18", "r18", "from_r16", 0, 0, 5, size=(6, 4, 2))
 # リフトの北の端は底の壁の面（z=-2.04）の 2 cm 手前：底で壁ぎわに立っても体がすっかりリフトの上に載る
-r.prop(type="mover", id="ch1.r16.lift", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -20.0, 0], speed=4.5, mode="ride", unless="ch1.ordo_restarted")
+r.prop(type="mover", id="ch1.r16.lift", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -19.99, 0], speed=4.5, mode="ride", unless="ch1.ordo_restarted")
 # 再始動の後は動力が戻り、リフトがひとりでに上り下りする（B4 から上へ戻れる）。部屋に入った時は上で 3 秒止まっている（hold）
-r.prop(type="mover", id="ch1.r16.lift_powered", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -20.0, 0], speed=4.5, mode="pingpong", wait=3.0, hold=3.0, when="ch1.ordo_restarted")
+r.prop(type="mover", id="ch1.r16.lift_powered", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -19.99, 0], speed=4.5, mode="pingpong", wait=3.0, hold=3.0, when="ch1.ordo_restarted")
 r.prop(type="sign", text="リフト（乗ると降りる）", pos=[0, 22.2, -2.4], size=30, color="#ffb050", unless="ch1.ordo_restarted")
 r.prop(type="sign", text="リフト（上り下りしている）", pos=[0, 22.2, -2.4], size=30, color="#ffb050", when="ch1.ordo_restarted")
 r.enemy("charger", -4, 0, 3, 180, group="r16_w1", unless="ch1.r16.cleared")
