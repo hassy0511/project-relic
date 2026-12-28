@@ -654,6 +654,10 @@ func _audit_steps() -> Array:
 			cur.state = vs
 			cur.flags = vf
 			cur.broke = v.has("break")
+			# "enemies_at"：敵をどかして撮る（ボスが扉の前に立つ部屋など）
+			if v.has("enemies_at"):
+				for e in g.enemies:
+					e.pos = Vector3(v.enemies_at[0], v.enemies_at[1], v.enemies_at[2])
 			for id in v.get("break", []):
 				for b in g.breakables:
 					if b.id == id:

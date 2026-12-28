@@ -11,8 +11,8 @@ const LOOKS_PATH := "res://content/gadgets.json"
 ## 灯の消えた色（琥珀のガラスが暗く沈む）と、撃つ球の「まだ入っていない」色（的だと分かる明るさは残す）
 const OFF_COLOR := Color("#7a5226")
 const OFF_ENERGY := 0.12
-const TARGET_COLOR := Color("#99500f")
-const TARGET_ENERGY := 0.35
+const TARGET_COLOR := Color("#ac6114")
+const TARGET_ENERGY := 0.45
 ## 壊した・片付けた物を消す（大きさ 0 の変換）
 const GONE := Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 
