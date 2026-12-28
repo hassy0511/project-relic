@@ -796,6 +796,28 @@ func test_standing_never_creeps() -> void:
 		h.expect(bad.is_empty(), "%s：立ったまま 5 秒動かない（動いた %s）" % [kind, bad])
 
 
+## 縁の外 0〜3 cm の立っていられる所を縁に沿って歩いても、外へずれて落ちない。坂を横切って歩いても、下へずれない。
+## 前は歩いている間も足元の床からの戻しの横の分が残り、縁の外 2 cm を歩くと約 1 秒で落ちた
+func test_walking_along_edge_keeps_line() -> void:
+	var g := _game("ch1.training", [])
+	await h.settle()
+	var st: Vector3 = g.marker(String(g.room.get("playerStart", "start"))).pos + Vector3(0, 5.0, 0)
+	g.phys.add_box(st + Vector3(0, 0.5, 5.0), Vector3(1.0, 0.5, 8.0), Phys.TERRAIN)
+	await h.settle()
+	for c in [[st + Vector3(1.0, 1.02, -1.0), 0.5, 0.0], [st + Vector3(1.02, 1.02, -1.0), 0.25, 0.0], [st + Vector3(1.03, 1.02, -1.0), 1.0, 0.0],
+			[Vector3(-3.0, -0.37, 27.01), 0.5, PI / 2]]:
+		g.player.teleport(c[0], c[2])
+		g.cam.yaw = c[2]
+		await h.run(g, 20, {})
+		var a: Vector3 = g.player.pos
+		await h.run(g, 80, {"move_y": c[1]})
+		var d: Vector3 = g.player.pos - a
+		var side := d.x if c[2] == 0.0 else d.z
+		h.expect(g.player.grounded and absf(side) < 0.01 and absf(d.y) < 0.02 and Vector2(d.x, d.z).length() > 1.0,
+			"%s から倒し %.2f で歩く：横へずれない（ずれ %.3f m、高さの差 %.3f m、進んだ %.2f m）" % [c[0], c[1], side, d.y, Vector2(d.x, d.z).length()])
+	h.free_game(g)
+
+
 ## 動く足場の縁の上（中心が縁のすぐ外まで）に立ったまま、端から端まで運ばれる（途中で外へずれて落ちない・足場を止めない）。ハルも敵も。
 ## 前は運ばれる間に刻みごとに外へずれ、縦坑 r16 のリフトで下りる途中に 20 m 下へ落ち、r12 のピストンの縁の敵はピストンを止めた。
 ## 上がる足場では、足場の当たりの形が次の刻みまで物理に届かず（GameSim._update_movers）、縁の外 1〜4 cm に立つといつも落ちた

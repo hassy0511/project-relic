@@ -136,7 +136,7 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 	for i in 4:
 		if motion.length_squared() < 1e-10:
 			break
-		var col := _move(body, motion, excl, false, still or (not on_ground and (body.collision_layer & PLAYER) != 0))
+		var col := _move(body, motion, excl, false, still or (not on_ground and (body.collision_layer & PLAYER) != 0), on_ground)
 		base_y = body.position.y if along_floor else minf(base_y, body.position.y)
 		if col == null:
 			break
@@ -167,7 +167,7 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		motion = slid
 	# 地面への吸着（接地中だけ）
 	if on_ground:
-		var down := _move(body, Vector3(0, -SNAP, 0), excl, true, still)
+		var down := _move(body, Vector3(0, -SNAP, 0), excl, true, still, true)
 		if down != null and down.normal.y >= FLOOR_MIN_Y:
 			body.position += down.travel
 			hit_floor = true
@@ -207,8 +207,10 @@ class Hit:
 ## 接地して立っているだけの体も、坂・縁の角・細いレールに触れた面の戻しで刻みごとに横へずれ、入力なしで坂を約 4 cm/s 滑り下り、
 ## 縁の外 4 cm までの立っていられる所や動く足場の縁から落ちた（test_standing_never_creeps・test_lift_edge_keeps_riders）。
 ## 歩いている間と、空中の敵の体は打ち消さない：打ち消すと、落ちて壁の角に当たった体の壁からの戻しが消えて床・壁の中へ入り、
-## そのまま少しずつ沈んだ（打ち上げた盾型が縦坑 r16 の隠れた壁ぎわの角で 0.16 m：test_overlap_never_pushes_into_corner）
-func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_only := false, cancel_slide := false) -> Hit:
+## そのまま少しずつ沈んだ（打ち上げた盾型が縦坑 r16 の隠れた壁ぎわの角で 0.16 m：test_overlap_never_pushes_into_corner）。
+## walking（接地中）なら、床とみなす向きの戻し（足元の床・坂・縁の角から上へ）の、横の分だけを捨てる（壁からの戻しは残す）。
+## 残すと、縁の外 4 cm までの所を縁に沿って歩くだけで少しずつ外へずれて落ちた（test_walking_along_edge_keeps_line）
+func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_only := false, cancel_slide := false, walking := false) -> Hit:
 	var r := PhysicsTestMotionResult3D.new()
 	var from := body.global_transform
 	var colliding := _test(body, from, motion, exclude, r) != null
@@ -227,6 +229,10 @@ func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_onl
 		if (travel - mn * along).length() < 0.001 + precision:
 			travel = mn * along
 			remainder = motion - travel
+	elif walking:
+		var rec := travel - (motion * r.get_collision_safe_fraction() if colliding else motion)
+		if rec.y > 0.0 and rec.y >= rec.length() * FLOOR_MIN_Y:
+			travel -= Vector3(rec.x, 0.0, rec.z)
 	if not test_only:
 		body.global_transform = from.translated(travel)
 	if not colliding:
