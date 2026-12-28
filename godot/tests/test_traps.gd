@@ -314,6 +314,41 @@ func test_press_into_edge_falls() -> void:
 	h.free_game(g)
 
 
+## 跳んで乗れる高さ（1.8〜2.1 m）の箱へ、近くから走って・ダッシュして跳ぶと、縁で止まらずに乗る。
+## 前は（2026-12-28 の途中まで）、上がりながら体の丸い底がまっすぐな縁に続けて当たると、上がる分が消えて縁で落ちた
+func test_jump_onto_high_ledges() -> void:
+	var g := h.make_game()
+	await h.settle()
+	var missed := 0
+	var tries := 0
+	var first := ""
+	for top in [1.8, 1.9, 2.0, 2.1]:
+		var bx := g.phys.add_box(Vector3(0, top * 0.5, 5.0), Vector3(8.0, top * 0.5, 4.0))
+		await h.settle()
+		for deg in [0.0, 30.0]:
+			for dash in [false, true]:
+				for d in [0.36, 0.6, 1.0, 1.4, 2.0]:
+					g.player.teleport(Vector3(-0.5, 0.01, 1.0 - d), 0.0)
+					g.cam.yaw = deg * U.DEG
+					await h.run(g, 3, {})
+					# ダッシュのときは、ダッシュを始めて 4 刻み目に跳ぶ
+					var from := 4 if dash else 0
+					var ok := await h.run_until(g, 60, func(i):
+						return {"move_y": 1.0, "dash": dash and i < 2, "jump": i >= from and i < from + 30}
+					, func(): return g.player.grounded and g.player.pos.y > top - 0.05)
+					tries += 1
+					if not ok:
+						missed += 1
+						if first == "":
+							first = "高さ %.1f m・%d 度・%s・箱から %.2f m：%s" % [top, int(deg), "ダッシュして" if dash else "走って", d, str(g.player.pos)]
+					# ダッシュの間を空ける
+					g.player.teleport(Vector3(0, 0.01, -3.0), 0.0)
+					await h.run(g, 30, {})
+		g.phys.remove(bx)
+	h.expect(missed == 0, "跳んで乗れる高さの箱に、近くから跳んで乗れる（%d 回のうち %d 回乗れない。初めの 1 回：%s）" % [tries, missed, first])
+	h.free_game(g)
+
+
 ## ハルの家：ベッドから西の壁・北の壁の方へ下りても、ベッドと壁の間に引っかからない（前は 0.6 m・0.5 m のすき間で宙づりのまま出られなかった）
 func test_home_bed_no_hang() -> void:
 	var g := _game("ch1.home", ["ch1.chores_started"])
