@@ -167,7 +167,11 @@ func test_items_lid_clear() -> void:
 				if s.get("t", "box") != "box":
 					continue
 				var size := RoomGeo.v3(s.size)
-				var box := AABB(RoomGeo.v3(s.pos) - Vector3(size.x * 0.5, 0, size.z * 0.5), size).grow(-0.01)
+				# 描かない箱（壁の飾りの当たり判定）は、見える壁がその 5 cm 以上奥にある（r10 の b2_wall の中ほど）
+				var slack := 0.05 if s.get("hide", false) else 0.01
+				if size[size.min_axis_index()] < slack * 2.0 + 0.01:
+					continue
+				var box := AABB(RoomGeo.v3(s.pos) - Vector3(size.x * 0.5, 0, size.z * 0.5), size).grow(-slack)
 				for i in range(0, 21):
 					var x := root * ItemView.lid_pose(i / 20.0)
 					if verts.keys().any(func(p): return box.has_point(x * p)):

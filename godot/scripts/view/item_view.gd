@@ -16,7 +16,7 @@ const CHEST_LID := "props/chest_lid"
 ## 蓋の開いた角度と、開くときに蝶番が動く量（奥行きの内側へ・上へ）。蓋を後ろへ倒すと、箱の後ろの壁・台に入る（r15）ので、
 ## 絵の横からの図のように腕で持ち上げながら倒し、開いた蓋の背が箱の後ろの面（当たり判定）より外へ出ないようにする
 const LID_OPEN := 1.745
-const LID_IN := 0.25
+const LID_IN := 0.3
 const LID_UP := 0.05
 const LID_REST := Vector3(0, 0.55, -0.4)
 ## 開いた箱の中の明るさ：開いた瞬間 → 開けたあと
@@ -25,8 +25,8 @@ const CHEST_REST := 0.7
 
 const BEACON := "props/beacon"
 ## ビーコンの目の明るさ：使う前（待機）→ 使ったあと（起動。フラグ beacon.<id>）
-const BEACON_IDLE := 0.55
-const BEACON_ON := 2.0
+const BEACON_IDLE := 0.35
+const BEACON_ON := 1.1
 
 const LEVER := "props/lever_stand"
 const LEVER_ARM := "props/lever_arm"
@@ -47,6 +47,8 @@ const SIZE := {"props/cell_s": 1.7, "props/energy": 2.0, "props/repair_s": 1.4, 
 ## 拾う物の自分の明るさ（暗い部屋・夜でも形が読める）
 const SELF_LIT := 0.35
 ## 置いてある物の真ん中の高さ・上下の揺れ・回る速さ（遺物の光の輪 Fx._loot_idle と同じ高さ）
+## 拾う物の琥珀の明るさ（1 を超えると画面の色の決まりで白く飛び、琥珀に見えない）
+const BRIGHT_GLOW := 0.85
 const LOOT_Y := 0.6
 const LOOT_BOB := 0.08
 const LOOT_SPIN := 0.9
@@ -95,6 +97,7 @@ func bright() -> ShaderMaterial:
 	if _bright == null:
 		_bright = material(true)
 		_bright.set_shader_parameter("self_lit", SELF_LIT)
+		_bright.set_shader_parameter("glow", BRIGHT_GLOW)
 	return _bright
 
 
@@ -262,7 +265,7 @@ func _sync_lever(game: GameSim, v: Dictionary, dt: float) -> void:
 ## 腕の傾き（引き始めはゆっくり、倒れきる所で速い）と灯：引く前はゆっくり明滅（まだ触れる印）、引いたあとは明るく点いたまま
 func _lever_pose(v: Dictionary) -> void:
 	v.arm.rotation.x = lerpf(LEVER_UP, LEVER_DOWN, v.k * v.k)
-	v.mat.set_shader_parameter("glow", lerpf(1.1 + 0.5 * sin(_time * 3.0), 2.2, v.k))
+	v.mat.set_shader_parameter("glow", lerpf(0.65 + 0.3 * sin(_time * 3.0), 1.1, v.k))
 
 
 # ---------------------------------------------------------------- 拾う物

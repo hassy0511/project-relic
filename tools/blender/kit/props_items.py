@@ -546,7 +546,7 @@ def gallery(parts: list[Part], path: str) -> None:
     a = 1.745                                          # 蓋の開いた姿勢（ItemView.lid_pose(1)）
     for x, opened in ((-2.9, False), (-1.4, True)):
         put('chest_body', (x, 0, 0))
-        put('chest_lid', (x, 0.4 - (0.25 if opened else 0), 0.55 + (0.05 if opened else 0)), (-a if opened else 0, 0, 0))
+        put('chest_lid', (x, 0.4 - (0.3 if opened else 0), 0.55 + (0.05 if opened else 0)), (-a if opened else 0, 0, 0))
     put('beacon', (0.5, 0, 0))
     put('lever_stand', (2.2, 0, 0))
     put('lever_arm', (2.2 + LEVER_PIVOT[0], LEVER_PIVOT[1], LEVER_PIVOT[2]), (0.25, 0, 0))
