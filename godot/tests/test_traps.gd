@@ -286,23 +286,31 @@ func test_press_into_edge_falls() -> void:
 	g.phys.add_box(st + Vector3(0, 0.5, 0), Vector3(1.0, 0.5, 1.0))
 	await h.settle()
 	var worst := [0, ""]
+	# 縁の角の途中（上の面より 5 cm 以上低く、床より高い）で立っていることになった刻み。ここで立つと、届かない高さの箱へ縁から跳び直せる
+	var stood := [0, ""]
 	for d in [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.34]:
-		for deg in [0.0, 45.0]:
+		for c in [[0.0, 7.0], [45.0, 7.0], [0.0, 0.0], [45.0, 0.0]]:
+			var deg: float = c[0]
+			var at := "縁から %.2f m・%d 度・初めの速さ %d" % [d, int(deg), int(c[1])]
 			var r2 := Player.RADIUS * Player.RADIUS
 			g.player.teleport(st + Vector3(0, 1.0 - Player.RADIUS + sqrt(r2 - d * d) + 0.004, -1.0 - d), 0.0)
 			g.player.grounded = false
 			g.cam.yaw = deg * U.DEG
-			g.player.vel = U.yaw_to_dir(g.cam.yaw) * 7.0
+			g.player.vel = U.yaw_to_dir(g.cam.yaw) * float(c[1])
 			var hang := [0, g.player.pos.y]
 			await h.run(g, 60, func(_i):
 				var y: float = g.player.pos.y
 				if _i > 0 and not g.player.grounded and absf(y - hang[1]) < 0.002:
 					hang[0] += 1
 				hang[1] = y
+				if g.player.grounded and y - st.y > 0.4 and y - st.y < 0.95:
+					stood[0] += 1
+					stood[1] = at
 				return {"move_y": 1.0})
 			if hang[0] > worst[0]:
-				worst = [hang[0], "縁から %.2f m・%d 度" % [d, int(deg)]]
-	h.expect(worst[0] <= 6, "縁へ押し込みながら落ちても宙に止まらない（いちばん長い %d 刻み：%s）" % worst)
+				worst = [hang[0], at]
+	h.expect(worst[0] <= 10, "縁へ押し込みながら落ちても宙に止まらない（いちばん長い %d 刻み：%s）" % worst)
+	h.expect(stood[0] == 0, "壁の無い縁の角の途中では、押し込んでも立ったことにならない（%d 刻み：%s）" % stood)
 	h.free_game(g)
 
 

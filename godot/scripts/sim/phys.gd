@@ -45,9 +45,12 @@ const WEDGE_PROBE := 0.05
 const WEDGE_FREE := 0.005
 ## held で止まった所からこれだけ離れるまでは、立っていることにする（m）。食い込んだ体のめり込みの戻し（SLIM まで）で揺れる分より大きくする
 const HELD_RANGE := 0.03
+## held の確かめ（_settled）で、これより下がる体は落ちている（m）
+const HELD_DROP := 0.01
 ## _advance の返り値
 const HIT_FLOOR := 1
 const HIT_UP := 2
+const HIT_BETWEEN := 4
 
 ## 二度目の確かめに使う細い体（元の半径・高さごと）
 var _slim := {}
@@ -162,7 +165,9 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		grounded = _wedged(body, excl)
 	# 落ちているはずなのに、この刻みでほとんど動かなかった（すき間に少し食い込んだ体、壁へ押し付けたままの体）。
 	# 食い込んだ体では、当たった面が角でなく箱の横の面と出るので、面の向きは見ない（2 つの壁の間の宙では、交わる線に沿って落ちるので止まらない）
-	var held := not on_ground and delta.y <= -WEDGE_PROBE and body.position.distance_to(start) < WEDGE_FREE
+	# 縁の角と壁の間でなければ、横へ押さなくても下がらないことも確かめる。壁の無い縁へ押し込んでいるだけの体は数えない（数えると、届かない高さの箱の縁から跳び直せた）
+	var held := not on_ground and delta.y <= -WEDGE_PROBE and body.position.distance_to(start) < WEDGE_FREE \
+			and ((touched & HIT_BETWEEN) != 0 or _settled(body, excl))
 	return {"moved": body.position - start, "grounded": grounded, "held": held}
 
 
@@ -172,7 +177,7 @@ func _still(delta: Vector3, on_ground: bool) -> bool:
 
 
 ## 体を delta だけ動かす。壁・縁に当たったら沿わせ、段を乗り越える（吸着はしない）。
-## 返り値：当たった面（HIT_FLOOR：床とみなす面か、乗り越えた段。HIT_UP：上を向いた面・角）
+## 返り値：当たった面（HIT_FLOOR：床とみなす面か、乗り越えた段。HIT_UP：上を向いた面・角。HIT_BETWEEN：向かい合う 2 つの面の間）
 func _advance(body: CharacterBody3D, delta: Vector3, excl: Array[RID], on_ground: bool) -> int:
 	var motion := delta
 	var still := _still(delta, on_ground)
@@ -232,6 +237,8 @@ func _advance(body: CharacterBody3D, delta: Vector3, excl: Array[RID], on_ground
 			# 落ちる分が進まずに宙で止まったまま落ちる速さだけが増えた（隠し部屋 r14 の角で 11〜14 刻み。宝箱の角と壁の間では 41 刻み）
 			if last_face != Vector3.ZERO and slid.dot(last_face) < -1e-5:
 				var crease := last_face.cross(n)
+				if last_face.dot(n) < 0.0:
+					touched |= HIT_BETWEEN
 				if crease.length() > 1e-3:
 					crease = crease.normalized()
 					slid = crease * rem.dot(crease)
@@ -264,6 +271,16 @@ func _wedged(body: CharacterBody3D, excl: Array[RID]) -> bool:
 	var moved := body.position.distance_to(at.origin)
 	body.global_transform = at
 	return (touched & HIT_UP) != 0 and moved < WEDGE_FREE
+
+
+## 横へ押さずに落としても（WEDGE_PROBE を 3 度）、ほとんど下がらないか（体は元の所へ戻す）
+func _settled(body: CharacterBody3D, excl: Array[RID]) -> bool:
+	var at := body.global_transform
+	for i in 3:
+		_advance(body, Vector3(0.0, -WEDGE_PROBE, 0.0), excl, false)
+	var drop := at.origin.y - body.position.y
+	body.global_transform = at
+	return drop < HELD_DROP
 
 
 ## 体を motion だけ水平に動かす道をふさぐ壁の、水平の向き（単位ベクトル）。ふさがっていなければ ZERO。歩いて越えられる段（STEP_HEIGHT）は数えない
