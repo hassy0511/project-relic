@@ -71,6 +71,27 @@ func test_boss_core_exposed_after_wall_thrust() -> void:
 	h.free_game(g)
 
 
+## 閂の胴がハルを外へ押し出すとき、壊せる柱の中へは押し込まない（柱でも止まる）。前は壁だけで止め、突きの間に柱へ押し込んだ（最大 0.23〜0.36 m）
+func test_boss_push_stops_at_pillar() -> void:
+	var g := _arena()
+	await h.settle()
+	g.god_mode = true
+	var b = g.boss
+	for br in g.breakables:
+		var c: Vector3 = br.center
+		var face: float = c.x - signf(c.x) * br.size.x * 0.5   # 柱の、部屋の真ん中の側の面
+		g.player.teleport(Vector3(face - signf(c.x) * (Player.RADIUS + 0.02), 0.02, c.z), 0.0)
+		# 胴（長さ 10 m）を南北に置き、ハルの 1 m 内側から柱の方へ押す
+		b.pos = Vector3(g.player.pos.x - signf(c.x) * 1.0, 0.0, c.z)
+		b.yaw = 0.0
+		for i in 5:
+			await h.settle()
+			b._push_player_out()
+		var into: float = (g.player.pos.x - face) * signf(c.x) + Player.RADIUS
+		h.expect(into < 0.03 or absf(g.player.pos.z - c.z) > br.size.z * 0.5, "柱 %s：押し込まれない（面から中へ %.2f m、ハル %s）" % [br.id, into, g.player.pos])
+	h.free_game(g)
+
+
 func test_boss_phase_transitions() -> void:
 	var g := _arena()
 	await h.settle()

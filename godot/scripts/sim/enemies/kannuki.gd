@@ -671,7 +671,7 @@ func _push_player_out() -> void:
 		off = Vector3(-forward().z, 0.0, forward().x)
 	var push := off.normalized() * (need - off.length())
 	# 宙にいるハルを押し出すときは、段差の乗り越え・地面への吸着をしない（縁の角で持ち上げない）
-	game.phys.move_character(p.body, push, Phys.TERRAIN, p.grounded)
+	game.phys.move_character(p.body, push, Phys.TERRAIN | Phys.BREAKABLE, p.grounded)
 	p.pos = game.phys.feet_of(p.body)
 
 
