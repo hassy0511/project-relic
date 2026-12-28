@@ -25501,6 +25501,8 @@
     {
      "type": "switch",
      "id": "ch1.r10.valve",
+     "part": "valve",
+     "part_yaw": 180,
      "pos": [
       0,
       5.0,
@@ -26059,15 +26061,6 @@
      "pos": [
       4.0,
       0.0,
-      12.0
-     ],
-     "yaw": 180
-    },
-    {
-     "part": "ruins/b2_valve_big",
-     "pos": [
-      0.0,
-      5.0,
       12.0
      ],
      "yaw": 180
@@ -28603,6 +28596,7 @@
     {
      "type": "breakable",
      "id": "ch1.r12.crack",
+     "part_yaw": 90,
      "pos": [
       -8.5,
       0,
@@ -31643,6 +31637,8 @@
     {
      "type": "mover",
      "id": "ch1.r13.lift1",
+     "part": "arm_35",
+     "part_yaw": 180,
      "pos": [
       -5.5,
       0.1,
@@ -31666,6 +31662,7 @@
     {
      "type": "mover",
      "id": "ch1.r13.lift2",
+     "part": "arm_35",
      "pos": [
       5.5,
       2.0,
@@ -35450,6 +35447,8 @@
     {
      "type": "mover",
      "id": "ch1.r15.p1",
+     "part": "arm_4",
+     "part_yaw": 180,
      "pos": [
       -5,
       1.9,
@@ -35473,6 +35472,7 @@
     {
      "type": "mover",
      "id": "ch1.r15.p2",
+     "part": "arm_4",
      "pos": [
       5,
       1.9,
@@ -42296,6 +42296,7 @@
     {
      "type": "door",
      "id": "ch1.r19.furnace",
+     "part_yaw": 180,
      "pos": [
       0,
       0,

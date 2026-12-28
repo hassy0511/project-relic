@@ -11,6 +11,7 @@ var _time := 0.0
 var _doors := {}
 var _switches := {}
 var _movers := {}
+var _gadgets: GadgetView = null   # 部品で描く仕掛け（足場・扉・スイッチ・壊せる物）。部品の無い物だけ、ここで箱・球を描く
 var _loot := {}
 var _door_amt := {}
 var _leaving := {}   # 走り去っている住人：id → _npc_models の値（leave：残りの秒数、leave_dir：向き）
@@ -52,11 +53,16 @@ const NPC_LOOPS := ["idle", "walk", "run", "cower"]
 
 
 func build(game: GameSim) -> void:
+	_gadgets = GadgetView.new()
+	add_child(_gadgets)
+	_gadgets.build(game)
 	var crack := StandardMaterial3D.new()
 	crack.albedo_texture = load("res://assets/textures/crack.png")
 	crack.albedo_color = Color("#d8c8ae")
 	crack.roughness = 0.95
 	for b in game.breakables:
+		if _gadgets.claims(b):
+			continue
 		var mi := MeshKit.add(self, MeshKit.box(b.size), crack, b.center, Vector3(0, b.yaw, 0))
 		mi.visible = not b.broken
 		_walls[b.id] = mi
@@ -156,6 +162,8 @@ func _build_world_objects(game: GameSim) -> void:
 		if p.get("type", "") == "door" and p.has("part"):
 			door_parts[String(p.get("id", ""))] = String(p.part)
 	for d in game.doors:
+		if _gadgets.claims(d):
+			continue
 		var root := Node3D.new()
 		root.position = d.pos
 		root.rotation.y = d.yaw
@@ -172,6 +180,8 @@ func _build_world_objects(game: GameSim) -> void:
 		_door_amt[d] = 1.0 if d.is_open else 0.0
 		root.visible = not d.is_open
 	for sw in game.switches:
+		if _gadgets.claims(sw):
+			continue
 		var glow := MeshKit.glow(Color("#7a8aa0"), 1.0)
 		if sw.mode == "interact":
 			MeshKit.add(self, MeshKit.box(Vector3(0.5, 1.0, 0.5)), metal, sw.pos + Vector3(0, 0.5, 0))
@@ -180,6 +190,8 @@ func _build_world_objects(game: GameSim) -> void:
 			MeshKit.add(self, MeshKit.sphere(sw.radius * 0.8), glow, sw.pos)
 		_switches[sw] = glow
 	for m in game.movers:
+		if _gadgets.claims(m):
+			continue
 		var mi := MeshKit.add(self, MeshKit.box(m.size), MeshKit.mat(Color("#a79b86"), 0.5, 0.3), m.pos + Vector3(0, m.size.y * 0.5, 0))
 		_movers[m] = mi
 	# 端末の "hide": true は、箱と光る画面を描かない（部屋の飾りが同じ所に物を置く：ベッドの横の台・作業台・望遠鏡・リフトの操作盤。42 章 14.1）
@@ -219,6 +231,7 @@ func _sync_world_objects(game: GameSim, dt: float) -> void:
 
 func sync(game: GameSim, dt: float) -> void:
 	_time += dt
+	_gadgets.sync(game, dt)
 	_sync_world_objects(game, dt)
 	for b in game.breakables:
 		var m: MeshInstance3D = _walls.get(b.id)

@@ -3641,6 +3641,7 @@
     {
      "type": "switch",
      "id": "ch1.tg1",
+     "part": "orb",
      "pos": [
       -8,
       1.65,
@@ -3652,6 +3653,7 @@
     {
      "type": "switch",
      "id": "ch1.tg2",
+     "part": "orb",
      "pos": [
       0,
       1.9500000000000002,
@@ -3663,6 +3665,7 @@
     {
      "type": "switch",
      "id": "ch1.tg3",
+     "part": "orb",
      "pos": [
       8,
       1.65,
@@ -3674,6 +3677,7 @@
     {
      "type": "switch",
      "id": "ch1.w1",
+     "part": "scrap",
      "pos": [
       -10,
       0,
@@ -3685,6 +3689,7 @@
     {
      "type": "switch",
      "id": "ch1.w2",
+     "part": "scrap",
      "pos": [
       9,
       0,
@@ -3696,6 +3701,7 @@
     {
      "type": "switch",
      "id": "ch1.w3",
+     "part": "scrap",
      "pos": [
       -3,
       0,

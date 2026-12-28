@@ -530,8 +530,7 @@ def r10(room):
     b2_shell(d, room, X, Z, H, s_door=0.0, n_plane=9.2, skip_n=[(-3.0, 3.0)])
     door(d, k, "n", Z, 0.0)
     walls(d, k, "n", Z, -4.0, 4.0, skip=[(-1.5, 1.5)], solid=False)
-    # 大きな弁の輪（撃つ球 (0, 5, 10.6) が輪の芯。軸は奥の壁へ、上の梁（形 3）へ吊りの棒）
-    d.put("b2_valve_big", [0.0, 5.0, Z], 180)
+    # 大きな弁の輪（撃つ球 (0, 5, 10.6) が輪の芯。軸は奥の壁へ、上の梁（形 3）へ吊りの棒）は、スイッチの形 "valve"（content/gadgets.json）が描く
     b2_upper(d, X, Z, H, sides=("w", "e"), y=5.6, ceiling_z=(-8.0, -3.0, 2.0))
     # 台の正面の弁（形 4・5 の南の面）
     for x in (-6.0, 6.0):

@@ -4,6 +4,7 @@
  "auto": {"floor": "floor", "wall": "wall", "ceiling": "ceiling", "up": 0.6},
  "trim": {"surface": "trim", "on": ["wall", "plate"], "base": 0.3, "top": 0.25, "out": 0.06},
  "dress_shadows": false,
+ "gadgets": {"mover": ["piston_5", "shaft_5"], "door": ["door_4"], "switch": ["orb"], "breakable": ["crack_wall"]},
  "light": {"ruin_b3": {"ambient_color": "#b08c66", "ambient_energy": 0.52, "fog_color": "#5a4430"}},
  "surfaces": {
   "floor": {"albedo": "res://assets/kit/tex/ruins_ancient_floor.jpg", "uv_m": 6.0, "color": "#e6d8c2", "roughness": 0.75, "macro": 0.35,

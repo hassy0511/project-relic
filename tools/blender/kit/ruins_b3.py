@@ -229,8 +229,8 @@ def orb_base():
     p.cyl(G, (0, 0, 1.0), (0, 0, 1.06), 0.3, 12)
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
-        p.sweep(B, [(0.22 * math.cos(a), 0.22 * math.sin(a), 1.02), (0.42 * math.cos(a), 0.42 * math.sin(a), 1.25),
-                     (0.36 * math.cos(a), 0.36 * math.sin(a), 1.5)], 0.035, 6, smooth=False)
+        p.sweep(B, [(0.22 * math.cos(a), 0.22 * math.sin(a), 1.02), (0.46 * math.cos(a), 0.46 * math.sin(a), 1.22),
+                     (0.53 * math.cos(a), 0.53 * math.sin(a), 1.5)], 0.035, 6, smooth=False)
     return p
 
 

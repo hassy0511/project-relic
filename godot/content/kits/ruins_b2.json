@@ -4,6 +4,7 @@
  "auto": {"floor": "floor", "wall": "wall", "ceiling": "ceiling", "up": 0.6},
  "trim": {"surface": "trim", "on": ["wall", "plate"], "base": 0.3, "top": 0.25, "out": 0.06},
  "dress_shadows": false,
+ "gadgets": {"door": ["door_4", "seal_door"], "switch": ["orb"]},
  "light": {"ruin_b2": {"ambient_color": "#8a8478", "ambient_energy": 0.52, "fog_color": "#3a3530", "saturation": 1.0}},
  "surfaces": {
   "floor": {"albedo": "res://assets/kit/tex/ruins_ancient_floor.jpg", "uv_m": 6.0, "color": "#c4bcae", "roughness": 0.5, "metallic": 0.0, "macro": 0.35,

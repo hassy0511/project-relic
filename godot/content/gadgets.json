@@ -1,0 +1,109 @@
+{
+ "looks": {
+  "piston_5": {
+   "type": "mover",
+   "size": [5, 0.5, 5],
+   "note": "穴の上のピストン（r12）。軸は穴の中のピストン b3_piston の受けに入る（上下 3.6 m まで）",
+   "body": ["ruins/g_piston_5"],
+   "fixed": ["ruins/g_piston_5_base"],
+   "lamps": ["ruins/g_piston_5_lamp"]
+  },
+  "arm_35": {
+   "type": "mover",
+   "size": [3.5, 0.4, 3.5],
+   "note": "壁の歯車の足場（r13）。壁は足場の中心から 4.5 m（部品の +X。部屋の part_yaw で向ける）",
+   "body": ["ruins/g_arm_35"],
+   "fixed": ["ruins/g_arm_35_base"],
+   "lamps": ["ruins/g_arm_35_lamp"],
+   "spin": [{"part": "ruins/g_pinion", "at": [4.185, 0.2, 1.354], "axis": [1, 0, 0], "turn": -250.0}, {"part": "ruins/g_pinion", "at": [4.185, 0.2, -1.354], "axis": [1, 0, 0], "turn": 250.0}]
+  },
+  "arm_4": {
+   "type": "mover",
+   "size": [4, 0.5, 4],
+   "note": "壁の歯車の足場（r15）。壁は足場の中心から 5 m（部品の +X）",
+   "body": ["ruins/g_arm_4"],
+   "fixed": ["ruins/g_arm_4_base"],
+   "lamps": ["ruins/g_arm_4_lamp"],
+   "spin": [{"part": "ruins/g_pinion", "at": [4.685, 0.2, 1.354], "axis": [1, 0, 0], "turn": -250.0}, {"part": "ruins/g_pinion", "at": [4.685, 0.2, -1.354], "axis": [1, 0, 0], "turn": 250.0}]
+  },
+  "shaft_5": {
+   "type": "mover",
+   "size": [5, 0.4, 4.42],
+   "note": "縦坑のリフト（r16）。壁は後ろ（部品の -Z、中心から 2.59 m）、下へ 19.99 m",
+   "body": ["ruins/g_shaft_5"],
+   "fixed": ["ruins/g_shaft_5_base"],
+   "lamps": ["ruins/g_shaft_5_lamp"],
+   "spin": [{"part": "ruins/g_shaft_gear", "at": [0, -1.4, -2.35], "axis": [0, 0, 1], "turn": 86.812, "fixed": true}, {"part": "ruins/g_shaft_gear", "at": [0, -14.6, -2.35], "axis": [0, 0, 1], "turn": 86.812, "fixed": true}]
+  },
+  "door_4": {
+   "type": "door",
+   "size": [6, 4, 0.6],
+   "note": "両開きの扉 6×4（r04・r09・r10）。板は両脇の壁（厚さ 0.6）の中へ",
+   "fixed": ["ruins/g_door_frame"],
+   "fixed_lamps": ["ruins/g_door_frame_lamp"],
+   "leaves": [{"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "slide": [-2.96, 0, 0]}, {"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.96, 0, 0]}]
+  },
+  "door_5": {
+   "type": "door",
+   "size": [6, 5, 0.6],
+   "note": "両開きの扉 6×5（r18）。枠は丸い扉の枠 b4_vault",
+   "leaves": [{"part": "ruins/g_door_5", "lamp": "ruins/g_door_lamp", "slide": [-2.96, 0, 0]}, {"part": "ruins/g_door_5", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.96, 0, 0]}]
+  },
+  "seal_door": {
+   "type": "door",
+   "size": [6, 4.2, 0.6],
+   "note": "封印扉（r07）。X の線で 4 枚に分かれて、左右の壁・上の箱・床へ",
+   "fixed": ["ruins/g_seal_frame"],
+   "fixed_lamps": ["ruins/g_seal_frame_lamp"],
+   "leaves": [{"part": "ruins/g_seal_side", "lamp": "ruins/g_seal_side_lamp", "slide": [-2.98, 0, 0]}, {"part": "ruins/g_seal_side", "lamp": "ruins/g_seal_side_lamp", "yaw": 180, "slide": [2.98, 0, 0]}, {"part": "ruins/g_seal_top", "lamp": "ruins/g_seal_top_lamp", "slide": [0, 2.12, 0]}, {"part": "ruins/g_seal_top", "lamp": "ruins/g_seal_top_lamp", "roll": 180, "at": [0, 4.2, 0], "slide": [0, -2.12, 0]}]
+  },
+  "furnace_door": {
+   "type": "door",
+   "size": [6, 4.5, 0.4],
+   "note": "炉心の扉（r19）。丸い枠 b4_vault の奥を床へ沈む。正面 +Z",
+   "leaves": [{"part": "ruins/g_furnace_door", "lamp": "ruins/g_furnace_lamp", "slide": [0, -4.56, 0]}]
+  },
+  "orb": {
+   "type": "switch",
+   "mode": "shoot",
+   "radius": 0.7,
+   "note": "動力の球（撃つスイッチ）。大きさは部屋の radius に合わせる",
+   "kit": "ruins_b1",
+   "spin": [{"part": "ruins/g_orb_cage", "axis": [0, 1, 0], "turn": 180}],
+   "lamps": ["ruins/g_orb_ball"],
+   "on": ["ruins/g_orb_rays"]
+  },
+  "valve": {
+   "type": "switch",
+   "mode": "shoot",
+   "radius": 0.9,
+   "note": "壁の大きな弁の輪（r10）。輪は壁から 1.4 m、正面 +Z。撃つと 1 回転半まわる",
+   "fixed": [{"part": "ruins/g_valve_mount", "at": [0, 0, -1.4]}],
+   "spin": [{"part": "ruins/g_valve_wheel", "axis": [0, 0, 1], "turn": -540, "lamp": "ruins/g_valve_lamp"}]
+  },
+  "scrap": {
+   "type": "switch",
+   "mode": "interact",
+   "kit": "ruins_b1",
+   "note": "片付ける残骸（町の訓練場）。調べると消える",
+   "body": ["ruins/g_scrap"],
+   "lamps": ["ruins/g_scrap_lamp"],
+   "gone": true
+  },
+  "crack_wall": {
+   "type": "breakable",
+   "size": [1, 4, 4],
+   "note": "ひび割れた壁（r12）。正面 +Z（部屋の part_yaw で向ける。箱は奥行き 1・幅 4）",
+   "body": ["ruins/g_crack_wall"],
+   "lamps": ["ruins/g_crack_wall_lamp"],
+   "broken": ["ruins/g_crack_wall_broken"]
+  },
+  "boss_pillar": {
+   "type": "breakable",
+   "size": [1.6, 6, 1.6],
+   "note": "ボスの広間の壊れる柱（r19）",
+   "body": ["ruins/g_boss_pillar"],
+   "broken": ["ruins/g_boss_pillar_broken"]
+  }
+ }
+}
