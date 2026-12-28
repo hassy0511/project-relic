@@ -609,6 +609,33 @@ func test_markers_not_inside_boxes() -> void:
 	h.expect(n > 100 and bad.is_empty(), "目印・中継地点 %d 個が箱の中に無い（%s）" % [n, bad])
 
 
+## 動く足場の上面は、どちらの端でも、重なる所の床とぴったり同じ高さにならない（同じだと、スマホの描き方で床と縞になってちらつく）。
+## 前は縦坑 r16 のリフトの上面が底の床と同じ高さ（y=0）で止まり、足場じゅうが横縞になった
+func test_mover_tops_not_flush_with_floor() -> void:
+	var main: Array = GameSim.CH1_ORDER.filter(func(f): return f != "ch1.shortcut_open")
+	var bad: Array = []
+	var n := 0
+	for rid in ReachScan.CH1_STATES:
+		for last in ["ch1.drive_powered", "ch1.ordo_restarted"]:
+			var g := _game(rid, main.slice(0, main.find(last) + 1))
+			await h.settle()
+			var ex: Array[RID] = []
+			for m in g.movers:
+				ex.append(m.body.get_rid())
+			for m in g.movers:
+				for t in [0.0, 1.0]:
+					n += 1
+					var top: Vector3 = m.at_t(t) + Vector3(0, m.size.y, 0)
+					for q in [Vector2(0, 0), Vector2(0.4, 0.4), Vector2(-0.4, 0.4), Vector2(0.4, -0.4), Vector2(-0.4, -0.4)]:
+						var hit := g.phys.raycast(top + Vector3(m.size.x * q.x, 0.3, m.size.z * q.y), Vector3.DOWN, 0.6, Phys.TERRAIN, ex)
+						if not hit.is_empty() and absf(hit.point.y - top.y) < 0.005:
+							bad.append("%s %s 端 %.0f" % [rid, m.id, t])
+							break
+			h.free_game(g)
+			await h.tree.physics_frame
+	h.expect(n >= 12 and bad.is_empty(), "足場の端 %d か所が床と同じ高さで重ならない（重なる %s）" % [n, bad])
+
+
 ## 看板も "when"・"unless" で出し分ける：縦坑 r16 のリフトの看板は、再始動の前は「乗ると降りる」、後は「上り下りしている」の 1 枚だけ。
 ## 前は看板の描き方だけが when・unless を見ず、2 枚が同じ所に重なって読めなかった（PC・スマホとも）
 func test_r16_signs_one_at_a_time() -> void:

@@ -475,9 +475,9 @@ r.marker("from_r18", 0, 0, 3.0, 180)
 r.exit("to_r15", "r15", "from_r16", 0, 20.0, -5.0, size=(5, 4, 1.4))
 r.exit("to_r18", "r18", "from_r16", 0, 0, 5, size=(6, 4, 2))
 # リフトの北の端は底の壁の面（z=-2.04）の 2 cm 手前：底で壁ぎわに立っても体がすっかりリフトの上に載る
-r.prop(type="mover", id="ch1.r16.lift", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -20.0, 0], speed=4.5, mode="ride", unless="ch1.ordo_restarted")
+r.prop(type="mover", id="ch1.r16.lift", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -19.99, 0], speed=4.5, mode="ride", unless="ch1.ordo_restarted")
 # 再始動の後は動力が戻り、リフトがひとりでに上り下りする（B4 から上へ戻れる）。部屋に入った時は上で 3 秒止まっている（hold）
-r.prop(type="mover", id="ch1.r16.lift_powered", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -20.0, 0], speed=4.5, mode="pingpong", wait=3.0, hold=3.0, when="ch1.ordo_restarted")
+r.prop(type="mover", id="ch1.r16.lift_powered", pos=[0, 19.6, 0.19], size=[5, 0.4, 4.42], move=[0, -19.99, 0], speed=4.5, mode="pingpong", wait=3.0, hold=3.0, when="ch1.ordo_restarted")
 r.prop(type="sign", text="リフト（乗ると降りる）", pos=[0, 22.2, -2.4], size=30, color="#ffb050", unless="ch1.ordo_restarted")
 r.prop(type="sign", text="リフト（上り下りしている）", pos=[0, 22.2, -2.4], size=30, color="#ffb050", when="ch1.ordo_restarted")
 r.enemy("charger", -4, 0, 3, 180, group="r16_w1", unless="ch1.r16.cleared")
