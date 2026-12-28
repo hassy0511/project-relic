@@ -126,6 +126,8 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 			push = push.normalized() * OVERLAP_PUSH
 		_move(body, push, excl)
 	var motion := delta
+	# 横へ動かない刻みで、接地して立っているだけか、足場に真上へ運ばれるとき：めり込みの戻しの横ずれを打ち消す（_move の説明）
+	var still := (on_ground or delta.y > 0.0) and Vector2(delta.x, delta.z).length() < 1e-5
 	var hit_floor := false
 	# 段の高さを数える元の足元。初めの量と、床に沿って滑らせた分で動いた所を足元とする（ほかの動きでは下がった分だけ数える）。
 	# 段の角に沿って押し上げられた分は含めない（前は押し上げられた所から数えたので、大きな体・速い動きでは 0.36 m を超える段も上れた）
@@ -134,7 +136,7 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 	for i in 4:
 		if motion.length_squared() < 1e-10:
 			break
-		var col := _move(body, motion, excl, false, not on_ground and (body.collision_layer & PLAYER) != 0)
+		var col := _move(body, motion, excl, false, still or (not on_ground and (body.collision_layer & PLAYER) != 0))
 		base_y = body.position.y if along_floor else minf(base_y, body.position.y)
 		if col == null:
 			break
@@ -165,7 +167,7 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		motion = slid
 	# 地面への吸着（接地中だけ）
 	if on_ground:
-		var down := _move(body, Vector3(0, -SNAP, 0), excl, true)
+		var down := _move(body, Vector3(0, -SNAP, 0), excl, true, still)
 		if down != null and down.normal.y >= FLOOR_MIN_Y:
 			body.position += down.travel
 			hit_floor = true
@@ -199,10 +201,12 @@ class Hit:
 
 ## 体を motion だけ動かす（当たったら手前で止まる。move_and_collide と同じ。test_only なら動かさずに確かめるだけ）。
 ## 当たったら Hit を、当たらなければ null を返す。
-## cancel_slide（空中のハル）なら、move_and_collide と同じく、めり込みの戻しで動きの向きから横へずれた分が余白ほどしかなければ、
+## cancel_slide（空中のハルと、接地して横へ動いていない体）なら、move_and_collide と同じく、めり込みの戻しで動きの向きから横へずれた分が余白ほどしかなければ、
 ## 動きの向きへ戻す（Godot の PhysicsBody3D の「すべりの打ち消し」）。打ち消さないと、落ちて縁の角に触れた体が戻しで角の上に
 ## 押し上げられ続け、宙に止まった（オープニングの部屋の段の縁、中段の箱の縁：test_ch1_rooms_no_traps）。
-## 接地中と敵の体は打ち消さない：打ち消すと、落ちて壁の角に当たった体の壁からの戻しが消えて床・壁の中へ入り、
+## 接地して立っているだけの体も、坂・縁の角・細いレールに触れた面の戻しで刻みごとに横へずれ、入力なしで坂を約 4 cm/s 滑り下り、
+## 縁の外 4 cm までの立っていられる所や動く足場の縁から落ちた（test_standing_never_creeps・test_lift_edge_keeps_riders）。
+## 歩いている間と、空中の敵の体は打ち消さない：打ち消すと、落ちて壁の角に当たった体の壁からの戻しが消えて床・壁の中へ入り、
 ## そのまま少しずつ沈んだ（打ち上げた盾型が縦坑 r16 の隠れた壁ぎわの角で 0.16 m：test_overlap_never_pushes_into_corner）
 func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_only := false, cancel_slide := false) -> Hit:
 	var r := PhysicsTestMotionResult3D.new()
@@ -270,7 +274,9 @@ func _overlaps(body: CharacterBody3D, layers: int) -> Array:
 		var depth := cap.radius + oc.radius - d.length()
 		if depth <= OVERLAP_MIN:
 			continue
-		var n := d.normalized() if d.length() > 1e-4 else Vector3.UP
+		# 中心がぴったり同じ（0.1 mm 以内）：横へ、2 つの体が反対の向きに離れる（id の順で決める）。
+		# 上向きにすると、2 つとも同じだけ上がり続けて離れず、どこまでも上った
+		var n := d.normalized() if d.length() > 1e-4 else (Vector3.RIGHT if body.get_instance_id() < other.get_instance_id() else Vector3.LEFT)
 		out.append({"rid": other.get_rid(), "normal": n, "depth": depth})
 	return out
 

@@ -970,7 +970,8 @@ func _update_movers(dt: float) -> void:
 			"toggle":
 				target_t = 1.0 if run else 0.0
 			"ride":
-				# 動き出すのは足元が足場の上（縁の外の余裕なし）に来てから。動いている間は縁に掛かっていても運ぶ。
+				# 動き出すのは足元が足場の上（縁の外の余裕なし）に来てから。動き出した後は、縁の外 0.15 m までにいる間は終点へ進む
+				# （体を運ぶかは mover_rides）。
 				# 前は縁の外 0.15 m まで乗ったとみなして動き出したので、縦坑 r16 の上の足場の縁（リフトの 2 cm 手前）に立つと、
 				# リフトが 0.4 m 下りては戻るのを繰り返した
 				target_t = 1.0 if run and riding and (m.t > 0.0 or m.carries(player.pos, 0.0)) else 0.0
@@ -1015,6 +1016,9 @@ func _update_movers(dt: float) -> void:
 		m.t = nt
 		m.pos = newpos
 		m.body.position = newpos + Vector3(0, m.size.y * 0.5, 0)
+		# 当たりの形もこの刻みのうちに動かす。位置を入れるだけだと次の刻みまで物理に届かず、この後のハル・敵の動きが前の高さの足場に
+		# 吸い付くので、上がる足場では 1 刻み分（r16 のリフトで 7.5 cm）沈んで乗り、縁では沈んだ体が横へ押し出されて落ちた
+		PhysicsServer3D.body_set_state(m.body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, m.body.global_transform)
 
 
 ## 置いてある拾い物・自動で開く扉・出口

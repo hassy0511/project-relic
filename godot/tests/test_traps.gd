@@ -622,7 +622,7 @@ func _box_pen(g: GameSim, feet: Vector3, r: float, ht: float) -> float:
 ## 敵の体に重なったハルも、敵も、壁・床の中へ押し込まれない（縦坑 r16 の底の、北の隠れた壁ぎわの北東・北西の角と、南東の角）。
 ## 重なった体をどう離すかは Phys.move_character（重なった体はその動きで数えず、壁で止まる動きで押し離す）。
 ## 前は突進中の突撃型（ハルの体をすり抜ける）がハルの中で止まると、次の動きで物理エンジンのめり込みの戻しがハルを壁・床を確かめずに押し出し、
-## 薄い壁の箱の中・床の下（中が空の箱なので出られない）へ入れた（北東の角で 0.29 m、突撃型に押されて床の下 0.43 m）。打ち上げられた盾型も同じ（0.30 m）
+## 薄い壁の箱の中・床の下（中が空の箱なので出られない）へ入れた（この調べで最大 0.23 m。全部屋の角を調べると最大 0.48 m）。打ち上げられた盾型も同じ
 func test_overlap_never_pushes_into_corner() -> void:
 	var main: Array = GameSim.CH1_ORDER.filter(func(f): return f != "ch1.shortcut_open")
 	var flags: Array = main.slice(0, main.find("ch1.ordo_restarted") + 1) + ["ch1.r16.cleared"]
@@ -675,9 +675,116 @@ func test_overlap_never_pushes_into_corner() -> void:
 	h.expect(worst[0] < 0.05, "重なった体・突進・打ち上げで、ハルも敵も壁・床の中へ入らない（いちばん深い %.3f m：%s）" % [worst[0], worst[1]])
 
 
+## 入力なしで立っている体は動かない（ハルも敵も）：坂（訓練場の坂）・縁の外 4 cm までの立っていられる所（Player.GROUND_EDGE）・細いレール（r19）・
+## 薄い板の縁（r05）。前は接地中の体の、めり込みの戻しの横ずれを打ち消さなかったので、坂を約 4 cm/s 滑り下り、縁の外 0〜3.9 cm に立つと 0.3〜3 秒で落ちた
+func test_standing_never_creeps() -> void:
+	# [部屋, 足元の位置, 足す箱（中心・半分の大きさ。無ければ空）, 説明]。縁は訓練場の床に置いた高さ 1 m の箱の東の縁
+	var g0 := _game("ch1.training", [])
+	var st: Vector3 = g0.marker(String(g0.room.get("playerStart", "start"))).pos
+	h.free_game(g0)
+	var cases := [["ch1.training", Vector3(0.0, -0.41, 27.01), [], "訓練場の坂"],
+		["ch1.r19", Vector3(0.27, 0.06, 10.5), [], "r19 の細いレール"], ["ch1.r05", Vector3(-4.02, 0.05, 4.85), [], "r05 の薄い板"]]
+	for d in [0.0, 0.01, 0.02, 0.03, 0.039]:
+		cases.append(["ch1.training", st + Vector3(1.0 + d, 1.0, 2.0), [st + Vector3(0, 0.5, 2.0), Vector3(1.0, 0.5, 1.0)], "箱の縁の %.1f cm 外" % (d * 100.0)])
+	for kind in ["haru", "shield", "charger"]:
+		var bad: Array = []
+		for c in cases:
+			var g := _game(c[0], [])
+			await h.settle()
+			if not c[2].is_empty():
+				g.phys.add_box(c[2][0], c[2][1], Phys.TERRAIN)
+				await h.settle()
+			var e: Enemy = null
+			if kind == "haru":
+				g.player.teleport(c[1] + Vector3(0, 0.02, 0), 0.0)
+			else:
+				g.player.teleport(c[1] + Vector3(-4.0, 0.02, 0) if c[2].is_empty() else st + Vector3(0, 0.02, -3.0), 0.0)
+				e = g.add_enemy(kind, c[1] + Vector3(0, 0.02, 0), 0.0)
+				e.passive = true
+			# 落ち着いてから 5 秒
+			await h.run(g, 20, {})
+			var a: Vector3 = g.player.pos if e == null else e.pos
+			await h.run(g, TestHelpers.seconds(5.0), {})
+			var b: Vector3 = g.player.pos if e == null else e.pos
+			if a.distance_to(b) > 0.01 or absf(a.y - c[1].y) > 0.1:
+				bad.append("%s %s→%s" % [c[3], a.snapped(Vector3.ONE * 0.001), b.snapped(Vector3.ONE * 0.001)])
+			h.free_game(g)
+		h.expect(bad.is_empty(), "%s：立ったまま 5 秒動かない（動いた %s）" % [kind, bad])
+
+
+## 動く足場の縁の上（中心が縁のすぐ外まで）に立ったまま、端から端まで運ばれる（途中で外へずれて落ちない・足場を止めない）。ハルも敵も。
+## 前は運ばれる間に刻みごとに外へずれ、縦坑 r16 のリフトで下りる途中に 20 m 下へ落ち、r12 のピストンの縁の敵はピストンを止めた。
+## 上がる足場では、足場の当たりの形が次の刻みまで物理に届かず（GameSim._update_movers）、縁の外 1〜4 cm に立つといつも落ちた
+func test_lift_edge_keeps_riders() -> void:
+	var main: Array = GameSim.CH1_ORDER.filter(func(f): return f != "ch1.shortcut_open")
+	var pre: Array = main.slice(0, main.find("ch1.drive_powered") + 1) + ["ch1.r16.cleared"]
+	var post: Array = main.slice(0, main.find("ch1.ordo_restarted") + 1) + ["ch1.r16.cleared"]
+	# [部屋, フラグ, 足場, 始まりの t, 縁の外の距離, 乗る体]。乗ると動く ride は足元が足場の上に来ないと動き出さないので、動き出した所から
+	for c in [["ch1.r16", pre, "ch1.r16.lift", 0.02, 0.01, "haru"], ["ch1.r16", post, "ch1.r16.lift_powered", 1.0, 0.0, "haru"],
+			["ch1.r16", post, "ch1.r16.lift_powered", 1.0, 0.03, "haru"], ["ch1.r12", post, "ch1.r12.p1", 0.0, 0.02, "haru"], ["ch1.r12", post, "ch1.r12.p1", 0.0, 0.0, "charger"], ["ch1.r12", post, "ch1.r12.p1", 1.0, 0.02, "shield"]]:
+		var g := _game(c[0], c[1])
+		await h.settle()
+		var m: Props.Mover = g.movers.filter(func(x): return x.id == c[2])[0]
+		m.t = c[3]
+		m.pos = m.at_t(m.t)
+		m.body.position = m.pos + Vector3(0, m.size.y * 0.5, 0)
+		var goal := 0.0 if m.t >= 1.0 else 1.0
+		m.dir = 1.0 if goal > 0.5 else -1.0
+		m.hold = 0.3
+		await h.settle()
+		var top := m.pos + Vector3(m.size.x * 0.5 + float(c[4]), m.size.y + 0.02, 0.0)
+		var e: Enemy = null
+		if c[5] == "haru":
+			g.player.teleport(top, 0.0)
+		else:
+			g.player.teleport(g.marker("from_r11").pos, 0.0)
+			e = g.add_enemy(c[5], top, 0.0)
+			e.passive = true
+		var ticks := int((0.3 + m.length() / m.speed + 0.3) * 60.0)
+		# 足場の上面からの足元の差のいちばん大きい所（前は上がる間じゅう、次の刻みまで足場の形が物理に届かず、1 刻み分沈んで乗った）
+		var gap := [0.0]
+		await h.run(g, ticks, func(i):
+			if i > 10:
+				gap[0] = maxf(gap[0], absf((g.player.pos.y if e == null else e.pos.y) - m.pos.y - m.size.y))
+			return {})
+		var at: Vector3 = g.player.pos if e == null else e.pos
+		h.expect(absf(m.t - goal) < 0.001 and gap[0] < 0.03 and at.x - m.pos.x - m.size.x * 0.5 < 0.04,
+			"%s の縁（外へ %.0f cm）に立つ %s が端まで運ばれる（t=%.2f、足場の上面との差は最大 %.3f m、縁から外へ %.3f m）" % [c[2], c[4] * 100.0, c[5], m.t,
+				gap[0], at.x - m.pos.x - m.size.x * 0.5])
+		h.free_game(g)
+
+
+## 中心がぴったり同じ所に重なった体は、横へ反対の向きに離れる。前は 2 つとも上へ押し離したので、同じだけ上がり続けて（2.5 秒で 12 m）離れなかった
+func test_same_spot_bodies_separate() -> void:
+	for pair in [["haru", "charger"], ["charger", "shield"], ["shield", "shield"]]:
+		for air in [false, true]:
+			var g := _game("ch1.training", [])
+			await h.settle()
+			var p: Vector3 = g.marker(String(g.room.get("playerStart", "start"))).pos + Vector3(0, 1.0 if air else 0.02, 0)
+			var bodies: Array = []
+			for k in pair:
+				if k == "haru":
+					bodies.append(g.player)
+					g.player.teleport(p, 0.0)
+				else:
+					var e := g.add_enemy(k, p, 0.0)
+					e.passive = true
+					bodies.append(e)
+			if pair[0] != "haru":
+				g.player.teleport(p + Vector3(0, 0, -6.0), 0.0)
+			var hi := [0.0]
+			await h.run(g, 60, func(_i):
+				for b in bodies:
+					hi[0] = maxf(hi[0], b.pos.y - p.y)
+				return {})
+			var d := U.hdist(bodies[0].pos, bodies[1].pos)
+			h.expect(d > 0.7 and hi[0] < 0.1, "同じ所の %s と %s（%s）：横へ離れる（離れた距離 %.2f m、上がった高さ %.2f m）" % [pair[0], pair[1], "空中" if air else "床", d, hi[0]])
+			h.free_game(g)
+
+
 ## 上り下りする足場（pingpong）は、縁の外の余裕（0.15 m）に掛かっただけで床に立っている体を持ち上げない（足場の角に載せない）。
 ## 足場の上（縁の外 4 cm まで：立っていられる所）の体は運ぶ。縁のそばの体に重なる間、上がる足場はその手前で待ち、どけば動く。
-## 前は余裕に掛かった体も乗っているとみなして持ち上げたので、縦坑 r16 のリフトの南の縁（底の床の上）に立つと、ハルは角に載ったまま 1.2 m 持ち上げられた
+## 前は余裕に掛かった体も乗っているとみなして持ち上げたので、縦坑 r16 のリフトの南の縁（底の床の上）に立つと、ハルは角に載ったまま持ち上げられた（この調べで 0.22 m と 0.39 m）
 func test_lift_edge_lifts_only_riders() -> void:
 	var main: Array = GameSim.CH1_ORDER.filter(func(f): return f != "ch1.shortcut_open")
 	var flags: Array = main.slice(0, main.find("ch1.ordo_restarted") + 1) + ["ch1.r16.cleared"]
