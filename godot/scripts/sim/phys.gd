@@ -43,6 +43,8 @@ const SLIM := 0.015
 ## 縁に立っていられる限り（縁から 4 cm、Player.GROUND_EDGE）の傾きでは、この確かめで約 6 mm 動く。それより緩い傾きの線に沿うだけなら、立てる
 const WEDGE_PROBE := 0.05
 const WEDGE_FREE := 0.005
+## held で止まった所からこれだけ離れるまでは、立っていることにする（m）。食い込んだ体のめり込みの戻し（SLIM まで）で揺れる分より大きくする
+const HELD_RANGE := 0.03
 ## _advance の返り値
 const HIT_FLOOR := 1
 const HIT_UP := 2
@@ -158,8 +160,9 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		grounded = probe != null and probe.normal.y >= FLOOR_MIN_Y and delta.y <= 0.01
 	if not grounded and delta.y <= 0.01 and body.position.y > start.y - WEDGE_FREE and (touched & HIT_UP) != 0:
 		grounded = _wedged(body, excl)
-	# 落ちているはずなのに、上を向いた面・角に当たったままこの刻みでほとんど動かなかった（すき間に少し食い込んだ体、壁へ押し付けたままの体）
-	var held := not on_ground and delta.y <= -WEDGE_PROBE and (touched & HIT_UP) != 0 and body.position.distance_to(start) < WEDGE_FREE
+	# 落ちているはずなのに、この刻みでほとんど動かなかった（すき間に少し食い込んだ体、壁へ押し付けたままの体）。
+	# 食い込んだ体では、当たった面が角でなく箱の横の面と出るので、面の向きは見ない（2 つの壁の間の宙では、交わる線に沿って落ちるので止まらない）
+	var held := not on_ground and delta.y <= -WEDGE_PROBE and body.position.distance_to(start) < WEDGE_FREE
 	return {"moved": body.position - start, "grounded": grounded, "held": held}
 
 

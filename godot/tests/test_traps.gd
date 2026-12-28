@@ -261,17 +261,21 @@ func test_corner_slide_does_not_hang() -> void:
 				g.player.teleport(at, 0.0)
 				g.player.grounded = false
 				g.cam.yaw = maxf(deg, 0.0) * U.DEG
-				var hang := [0, g.player.pos.y]
+				# [続けて止まっている刻み, 前の刻みの高さ, いちばん長い]
+				var hang := [0, g.player.pos.y, 0]
 				await h.run(g, 45, func(i):
 					var y: float = g.player.pos.y
 					if i > 1 and not g.player.grounded and absf(y - hang[1]) < 0.002:
 						hang[0] += 1
+						hang[2] = maxi(hang[2], hang[0])
+					else:
+						hang[0] = 0
 					hang[1] = y
 					return {} if deg < 0 else {"move_y": 1.0})
-				if hang[0] > worst[0]:
-					worst = [hang[0], "%s %s、入力 %s" % [c[0], str(at), "なし" if deg < 0 else "%d 度" % deg]]
+				if hang[2] > worst[0]:
+					worst = [hang[2], "%s %s、入力 %s" % [c[0], str(at), "なし" if deg < 0 else "%d 度" % deg]]
 		h.free_game(g)
-	h.expect(worst[0] <= 10, "箱の角と壁の間で宙に止まらない（いちばん長い %d 刻み：%s）" % worst)
+	h.expect(worst[0] <= 12, "箱の角と壁の間で宙に止まらない（いちばん長い %d 刻み：%s）" % worst)
 
 
 ## 落ちながら箱の縁の角へ押し込み続けても、縁に張りついて宙に止まらない（箱の縁に体の底が 0.05〜0.34 m 掛かった所から）

@@ -285,7 +285,7 @@ func _update_movement(dt: float) -> void:
 	# 確かめでは分からない所（すき間に少し食い込んだ、壁へ押し付けている）でも、落ちているのに止まったら、そこから動くまでは立っていることにする
 	if res.held:
 		_held_at = pos
-	elif pos.distance_to(_held_at) >= Phys.WEDGE_FREE:
+	elif pos.distance_to(_held_at) >= Phys.HELD_RANGE:
 		_held_at = Vector3.INF
 	grounded = vel.y <= 0.01 and (_held_at != Vector3.INF or (res.grounded and (_ground_below() or g.phys.wedged(body, mask))))
 	if grounded:
