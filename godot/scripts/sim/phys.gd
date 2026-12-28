@@ -6,11 +6,13 @@ extends Node3D
 ## - 段差の自動乗り越え（0.35m）と地面への吸着（0.3m）は、接地中だけ有効。乗り越えは、壁とみなす向きの面のほか、
 ##   体の丸い底が低い段の角に当たったときも試す。上がる高さは、下ろして当たった段の上の面か角で測り、
 ##   動かし始めた足元（床に沿って動いた分は含める）から数える。横の壁にふさがれたら、壁に沿う向きで確かめ直す
-## - 空中では、カプセルの丸い底が段の角に乗り上げて押し上げられる分を打ち消す
+## - 空中では、カプセルの丸い底が段の角に乗り上げて押し上げられる分を打ち消す。2 つの壁に同時に当たったら（狭い角）、
+##   2 つの壁が交わる線に沿って動かす（まっすぐ落とす）
 ## - 45 度までの坂は床として扱う
 ## - すでに重なっているキャラクターの体（突進中の突撃型が止まった所など）は、その動きの当たりにも押し出しにも数えない。
 ##   代わりに、重なりの外へ 1 刻み OVERLAP_PUSH まで押し離し（地形の壁で止まる動き。下へは押さない）、重なりを深める向きの動きは消す。
 ##   前は物理エンジンのめり込みの戻しが、壁・床を確かめずに体を押し出し、薄い壁の面を越えて床の中へ入れた（中が空の箱なので出られない）
+## - 地形に触れたまま動いて「当たらない」と出た動きは、少し細い体でもう一度確かめる（_pass_check）
 
 const TERRAIN := 1
 const PLAYER := 2
@@ -31,6 +33,11 @@ const MARGIN := 0.02
 const OVERLAP_PUSH := 0.08
 ## これより深く重なったキャラクターの体を「重なっている」とみなす（触れているだけの体は、ふつうに当たって止める）
 const OVERLAP_MIN := 0.0
+## 動きの二度目の確かめ（_pass_check）で、体を細くする量（m）。これより深くは地形に入らない
+const SLIM := 0.015
+
+## 二度目の確かめに使う細い体（元の半径・高さごと）
+var _slim := {}
 
 
 func _static_body(layer: int) -> StaticBody3D:
@@ -133,6 +140,7 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 	# 段の角に沿って押し上げられた分は含めない（前は押し上げられた所から数えたので、大きな体・速い動きでは 0.36 m を超える段も上れた）
 	var base_y := body.position.y
 	var along_floor := true
+	var last_wall := Vector3.ZERO
 	for i in 4:
 		if motion.length_squared() < 1e-10:
 			break
@@ -164,6 +172,17 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		if not on_ground or corner:
 			# 空中：段の角で上へ押し上げられる分を打ち消す
 			slid.y = minf(slid.y, maxf(delta.y, 0.0))
+		if not on_ground and n.y < FLOOR_MIN_Y:
+			# 空中で 2 つの壁の角にはまった：壁に沿わせた動きが前の壁へまた向かうなら、2 つの壁が交わる線の向きだけを残す。
+			# 前は 45 度に開いた角へ押し込むと、2 つの壁の間で向きを変えるだけで 4 回の確かめを使い切り、
+			# 落ちる分が進まずに宙で止まったまま落ちる速さだけが増えた（隠し部屋 r14 の角で 11〜14 刻み）
+			if last_wall != Vector3.ZERO and slid.dot(last_wall) < -1e-5:
+				var crease := last_wall.cross(n)
+				if crease.length() > 1e-3:
+					crease = crease.normalized()
+					slid = crease * rem.dot(crease)
+					slid.y = minf(slid.y, maxf(delta.y, 0.0))
+			last_wall = n
 		motion = slid
 	# 地面への吸着（接地中だけ）
 	if on_ground:
@@ -233,6 +252,12 @@ func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_onl
 		var rec := travel - (motion * r.get_collision_safe_fraction() if colliding else motion)
 		if rec.y > 0.0 and rec.y >= rec.length() * FLOOR_MIN_Y:
 			travel -= Vector3(rec.x, 0.0, rec.z)
+	if not test_only and not colliding and mlen > 0.005 and not r.get_travel().is_equal_approx(motion):
+		var through := _pass_check(body, from.translated(travel - motion), motion, exclude)
+		if through != null:
+			through.travel += travel - motion
+			body.global_transform = from.translated(through.travel)
+			return through
 	if not test_only:
 		body.global_transform = from.translated(travel)
 	if not colliding:
@@ -245,8 +270,51 @@ func _move(body: CharacterBody3D, motion: Vector3, exclude: Array[RID], test_onl
 	return h
 
 
+## めり込みの戻しがあったのに「当たらない」と出た動きを、SLIM だけ細い体で確かめ直す。当たったら手前までの動き（Hit）を、当たらなければ null を返す。
+## 物理エンジンは、狭い角などで戻しきれずに重なったまま残った地形を、その動きの当たりに数えない。部屋の床と壁は 1 つの網なので、
+## 前は角の壁に触れた体が、その刻みだけ床も抜けた（落ちる速さの分：町の下段の門のわきで 0.14 m、r14 の角で 0.13 m。
+## そのあと壁の中に 9 刻み残ることもあった）
+func _pass_check(body: CharacterBody3D, at: Transform3D, motion: Vector3, exclude: Array[RID]) -> Hit:
+	var cap := _capsule(body)
+	if cap == null:
+		return null
+	var key := Vector2(cap.radius, cap.height)
+	if not _slim.has(key):
+		var c := CapsuleShape3D.new()
+		c.radius = cap.radius - SLIM
+		c.height = cap.height - SLIM * 2.0
+		_slim[key] = c
+	var ex := exclude.duplicate()
+	ex.append(body.get_rid())
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _slim[key]
+	q.transform = Transform3D(Basis.IDENTITY, at.origin + Vector3(0, cap.height * 0.5, 0))
+	q.motion = motion
+	q.collision_mask = body.collision_mask
+	q.exclude = ex
+	var space := get_world_3d().direct_space_state
+	var f := space.cast_motion(q)
+	if f.is_empty() or f[1] >= 1.0:
+		return null
+	q.transform.origin += motion * f[1]
+	q.motion = Vector3.ZERO
+	var rest := space.get_rest_info(q)
+	# 動き出しから当たりで、その面から離れる・沿う動きなら止めない。
+	# 途中で当たったのに、返ってきたのが初めから重なっている横の面（床に当たったが、壁のほうが深い）でも、手前で止める。
+	# その面に沿う残りの動きは呼び出し側の次の確かめに回り、そのたびにめり込みの戻しが体を面から出す
+	if rest.is_empty() or (f[0] <= 0.0 and motion.dot(rest.normal) >= 0.0):
+		return null
+	var h := Hit.new()
+	h.normal = rest.normal
+	h.travel = motion * f[0]
+	h.remainder = motion - h.travel
+	h.collider = instance_from_id(rest.collider_id)
+	return h
+
+
 ## 体（カプセル）が深さ OVERLAP_MIN より深く重なっている、layers のキャラクターの体。
-## [{ rid, normal: 相手から離れる向き（単位ベクトル）, depth: 重なりの深さ }]。どちらも縦のカプセルとして測る
+## [{ rid, normal: 相手から離れる向き（単位ベクトル）, depth: 重なりの深さ }]。どちらも縦のカプセルとして測る。
+## この刻みで動いて離れたのに、エンジンの中ではまだ重なっている体も、深さ 0 で返す
 func _overlaps(body: CharacterBody3D, layers: int) -> Array:
 	var out: Array = []
 	if layers == 0:
@@ -279,7 +347,14 @@ func _overlaps(body: CharacterBody3D, layers: int) -> Array:
 		var d := Vector3(body.position.x - other.position.x, dy, body.position.z - other.position.z)
 		var depth := cap.radius + oc.radius - d.length()
 		if depth <= OVERLAP_MIN:
-			continue
+			# もう離れているのに、物理エンジンは重なっていると言う：エンジンの中のキャラクターの体は次の刻みまで前の場所にある
+			# （この刻みで先に動いたハルの体など）。前の場所からの押し出しを受けないよう、押し離す量 0 で返す。
+			# 触れているだけの体（場所が同じ）は返さず、ふつうに当たって止める。
+			# 前は角にいる突撃型が、跳んで離れたハルの前の場所から押され、1 刻みだけ壁・床へ 7〜10 cm 入った
+			var engine_at: Transform3D = PhysicsServer3D.body_get_state(other.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM)
+			if engine_at.origin.distance_squared_to(other.position) < 1e-6:
+				continue
+			depth = 0.0
 		# 中心がぴったり同じ（0.1 mm 以内）：横へ、2 つの体が反対の向きに離れる（id の順で決める）。
 		# 上向きにすると、2 つとも同じだけ上がり続けて離れず、どこまでも上った
 		var n := d.normalized() if d.length() > 1e-4 else (Vector3.RIGHT if body.get_instance_id() < other.get_instance_id() else Vector3.LEFT)

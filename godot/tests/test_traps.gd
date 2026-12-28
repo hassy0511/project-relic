@@ -759,6 +759,93 @@ func test_overlap_never_pushes_into_corner() -> void:
 	h.expect(worst[0] < 0.05, "重なった体・突進・打ち上げで、ハルも敵も壁・床の中へ入らない（いちばん深い %.3f m：%s）" % [worst[0], worst[1]])
 
 
+## 狭い角（45 度に開いた壁の間・すき間）へ落ちた体は、宙に止まらずに床まで落ち、床を抜けない（隠し部屋 r14 の北西の角と、町の下段の門のわき）。
+## 前は 2 つの壁の間で向きを変えるだけで落ちる分が進まず、0.2 秒ほど宙に止まって落ちる速さだけが増え、
+## 壁から戻しきれずに重なったままの刻みに、床を 0.09〜0.14 m 抜けた（Phys.move_character の「2 つの壁の角」と Phys._pass_check）
+func test_narrow_corner_falls_to_floor() -> void:
+	# ハル：角の宙（足元の高さ 0.4 m）から、2 つの壁へ押し込みながら落とす
+	for c in [[Vector3(-4.28, 0.4, -2.9), Vector3(-0.6, 0, -0.8)], [Vector3(-2.9, 0.4, -4.28), Vector3(-0.8, 0, -0.6)]]:
+		var g := _game("ch1.r14", GameSim.CH1_ORDER)
+		await h.settle()
+		var dir: Vector3 = c[1]
+		var yaw := U.dir_to_yaw(dir.x, dir.z)
+		g.player.teleport(c[0], yaw)
+		g.cam.yaw = yaw
+		g.player.grounded = false
+		g.player.vel = Vector3(dir.x * 4.0, -1.0, dir.z * 4.0)
+		var st := [0, INF, 0]   # [床に着くまでの刻み, いちばん低い足元, 宙で止まった刻み]
+		var last := [g.player.pos.y]
+		await h.run(g, 40, func(i):
+			var y: float = g.player.pos.y
+			st[1] = minf(st[1], y)
+			if not g.player.grounded:
+				st[0] = i + 1
+				if i > 2 and last[0] - y < 0.005:
+					st[2] += 1
+			last[0] = y
+			return {"move_y": 1.0})
+		h.expect(st[0] <= 20 and st[2] <= 2, "r14 の角 %s へ押し込みながら落ちても、宙で止まらずに床に着く（%d 刻み、宙で止まった %d 刻み）" % [str(c[0]), st[0], st[2]])
+		h.expect(st[1] > -0.03, "r14 の角 %s で床を抜けない（いちばん低い足元 %.3f m）" % [str(c[0]), st[1]])
+		h.free_game(g)
+	# ハル：強い攻撃で角へ飛ばされる
+	var g1 := _game("ch1.r14", GameSim.CH1_ORDER)
+	g1.god_mode = false
+	await h.settle()
+	var d1 := Vector3(-0.40, 0, -0.92).normalized()
+	g1.player.teleport(Vector3(-2.75, 0.02, -4.25), U.dir_to_yaw(d1.x, d1.z))
+	await h.run(g1, 1, {})
+	g1.player.take_damage(1, g1.player.pos - d1.rotated(Vector3.UP, 0.7), true)
+	var low := [0.0]
+	await h.run(g1, 45, func(_i):
+		low[0] = minf(low[0], g1.player.pos.y)
+		return {})
+	h.expect(low[0] > -0.03, "r14 の角へ強い攻撃で飛ばされても床を抜けない（いちばん低い足元 %.3f m）" % low[0])
+	h.free_game(g1)
+	# 盾型：門のわきのすき間へ打ち上げられる
+	var g2 := _game("ch1.lower", [])
+	await h.settle()
+	var d2 := Vector3(-0.88, 0, -0.48).normalized()
+	var e := g2.add_enemy("shield", Vector3(-41.25, 0.05, 5.75) - d2 * 1.5, U.dir_to_yaw(d2.x, d2.z))
+	e.passive = true
+	await h.settle()
+	e.vel = d2 * 3.0 + Vector3(0, 6.0, 0)
+	e.set("_grounded", false)
+	low[0] = 0.0
+	await h.run(g2, 60, func(_i):
+		low[0] = minf(low[0], e.pos.y)
+		return {})
+	h.expect(low[0] > -0.03, "町の下段の門のわきへ打ち上げられた盾型が床を抜けない（いちばん低い足元 %.3f m）" % low[0])
+	h.free_game(g2)
+
+
+## 角にいる敵は、重なっていたハルが跳んで離れた刻みに、ハルの前の場所から押されて壁・床へ入らない（r02 の角の突撃型）。
+## 物理エンジンの中のハルの体は次の刻みまで前の場所にあり、前はそこからの押し出しで 1 刻みだけ 7 cm 入った（Phys._overlaps）
+func test_leaving_player_does_not_push_enemy_into_corner() -> void:
+	var worst := [0.0, ""]
+	for v in [Vector3(2.4, 0.3, 7.8), Vector3(5.5, 0.3, 5.5), Vector3(7.8, 0.3, 2.4)]:
+		for gap in [0.70, 0.74, 0.78]:
+			var g := _game("ch1.r02", [])
+			await h.settle()
+			var e := g.add_enemy("charger", Vector3(-12.04, 0.0, -9.74), 0.0)
+			e.passive = true
+			g.player.teleport(Vector3(-8.0, 0.02, -6.0), 0.0)
+			await h.run(g, 5, {})
+			var away: Vector3 = Vector3(v.x, 0, v.z).normalized()
+			g.player.teleport(e.pos + away * gap + Vector3(0, 0.55, 0), 0.0)
+			g.player.grounded = false
+			g.player.vel = v
+			await h.settle()
+			await h.run(g, 4, func(i):
+				var bs: Vector2 = e.body_size()
+				var m := maxf(_box_pen(g, e.pos, bs.x, bs.y), -e.pos.y)
+				if m > worst[0]:
+					worst[0] = m
+					worst[1] = "ハルの速さ %s、離れ %.2f m、%d 刻み目、敵 %s" % [str(v), gap, i, str(e.pos)]
+				return {})
+			h.free_game(g)
+	h.expect(worst[0] < 0.03, "跳んで離れるハルに押されて、角の突撃型が壁・床へ入らない（いちばん深い %.3f m：%s）" % worst)
+
+
 ## 入力なしで立っている体は動かない（ハルも敵も）：坂（訓練場の坂）・縁の外 4 cm までの立っていられる所（Player.GROUND_EDGE）・細いレール（r19）・
 ## 薄い板の縁（r05）。前は接地中の体の、めり込みの戻しの横ずれを打ち消さなかったので、坂を約 4 cm/s 滑り下り、縁の外 0〜3.9 cm に立つと 0.3〜3 秒で落ちた
 func test_standing_never_creeps() -> void:
