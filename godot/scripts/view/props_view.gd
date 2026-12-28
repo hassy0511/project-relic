@@ -1,18 +1,16 @@
 class_name PropsView
 extends Node3D
-## 宝箱、住人、セーブビーコン、壊せる壁、拾える物の見た目
+## 住人、壊せる壁、扉・スイッチ・動く足場、看板の見た目。宝箱・セーブビーコン・レバー・拾う物は ItemView（item_view.gd）
 
 var _walls := {}
-var _chests := {}
+var _items: ItemView   # 宝箱・ビーコン・レバー・拾う物
 var _npcs := {}
 var _npc_models := {}   # id → {anim, face_mats, expr}
-var _pickups := {}
 var _time := 0.0
 var _doors := {}
 var _switches := {}
 var _movers := {}
 var _gadgets: GadgetView = null   # 部品で描く仕掛け（足場・扉・スイッチ・壊せる物）。部品の無い物だけ、ここで箱・球を描く
-var _loot := {}
 var _door_amt := {}
 var _leaving := {}   # 走り去っている住人：id → _npc_models の値（leave：残りの秒数、leave_dir：向き）
 var _label_fade := 0.0   # 住人の名札を薄くしている割合（fade_labels）
@@ -66,26 +64,10 @@ func build(game: GameSim) -> void:
 		var mi := MeshKit.add(self, MeshKit.box(b.size), crack, b.center, Vector3(0, b.yaw, 0))
 		mi.visible = not b.broken
 		_walls[b.id] = mi
-	for c in game.chests:
-		var root := Node3D.new()
-		root.position = c.pos
-		root.rotation.y = c.yaw
-		add_child(root)
-		MeshKit.add(root, MeshKit.box(Vector3(1.2, 0.55, 0.8)), MeshKit.mat(Color("#e9e3d6"), 0.35), Vector3(0, 0.275, 0))
-		MeshKit.add(root, MeshKit.box(Vector3(1.22, 0.08, 0.82)), MeshKit.mat(Color("#b08a4a"), 0.4, 0.6), Vector3(0, 0.45, 0))
-		var lid := Node3D.new()
-		lid.position = Vector3(0, 0.55, -0.4)
-		root.add_child(lid)
-		MeshKit.add(lid, MeshKit.box(Vector3(1.2, 0.22, 0.8)), MeshKit.mat(Color("#d9d2c3"), 0.35), Vector3(0, 0.11, 0.4))
-		var light := OmniLight3D.new()
-		light.light_color = Color("#ffb23e")
-		light.light_energy = 0.0 if c.opened else 1.5
-		light.omni_range = 3.0
-		light.position.y = 1.0
-		root.add_child(light)
-		if c.opened:
-			lid.rotation.x = -1.9
-		_chests[c.id] = [lid, light]
+	# 宝箱・セーブビーコン・レバー・置いてある物・敵が落とす物は ItemView（部品 kit/props）
+	_items = ItemView.new()
+	add_child(_items)
+	_items.build(game)
 	for n in game.npcs:
 		var root := Node3D.new()
 		root.position = n.pos
@@ -104,9 +86,6 @@ func build(game: GameSim) -> void:
 			MeshKit.add(root, MeshKit.box(Vector3(0.12, 0.6, 0.12)), MeshKit.mat(Color("#8a8a8a"), 0.3, 0.7), Vector3(-0.4, 0.95, 0))
 		root.add_child(MeshKit.label(n.name, float(NPC_LABEL_Y.get(n.id, TOWNSFOLK_LABEL_Y.get(n.id, 2.1))), Color("#ffe7b8"), 48))
 		_npcs[n.id] = root
-	# セーブビーコンの台（定常の光の柱は Fx._beacon_beam が光柱の素材で描く）
-	for b in game.beacons:
-		MeshKit.add(self, MeshKit.cyl(0.5, 0.7, 0.4), MeshKit.mat(Color("#e9e3d6"), 0.35), b.pos + Vector3(0, 0.2, 0))
 	# 看板・名札（見た目だけ）：{ "type": "sign", "text": "ハルの家", "pos": [x,y,z], "size": 48 }。pos の高さに文字を浮かべる。
 	# "when"・"unless" は ほかの物と同じ（GameSim.prop_on）。前は看板だけ見ず、縦坑 r16 の再始動の前と後の看板が重なって読めなかった
 	for p in game.room.get("props", []):
@@ -153,7 +132,7 @@ func _sign_board(game: GameSim, p: Dictionary, m: Dictionary, lb: Label3D) -> vo
 	lb.pixel_size = minf(lb.pixel_size, inner / float(chars * lb.font_size))
 
 
-## 部屋の仕掛け：扉・出口・スイッチ・動く足場・端末・置いてある物
+## 部屋の仕掛け：扉・出口・スイッチ・動く足場（端末・置いてある物は ItemView）
 func _build_world_objects(game: GameSim) -> void:
 	var metal := MeshKit.mat(Color("#8c8478"), 0.4, 0.5)
 	# 扉の "part"（キットの部品。原点 = 扉の箱の下の中心、正面 +Z）：箱と灯の帯の代わりに部品で描く（下段の禁足扉。42 章 14.1）
@@ -194,20 +173,6 @@ func _build_world_objects(game: GameSim) -> void:
 			continue
 		var mi := MeshKit.add(self, MeshKit.box(m.size), MeshKit.mat(Color("#a79b86"), 0.5, 0.3), m.pos + Vector3(0, m.size.y * 0.5, 0))
 		_movers[m] = mi
-	# 端末の "hide": true は、箱と光る画面を描かない（部屋の飾りが同じ所に物を置く：ベッドの横の台・作業台・望遠鏡・リフトの操作盤。42 章 14.1）
-	var hidden := {}
-	for p in game.room.get("props", []):
-		if p.get("type", "") == "terminal" and p.get("hide", false):
-			hidden[String(p.get("id", ""))] = true
-	for t in game.terminals:
-		if hidden.has(t.id):
-			continue
-		MeshKit.add(self, MeshKit.box(Vector3(0.8, 1.2, 0.6)), metal, t.pos + Vector3(0, 0.6, 0))
-		MeshKit.add(self, MeshKit.box(Vector3(0.6, 0.4, 0.05)), MeshKit.glow(Color("#ffb23e"), 2.0), t.pos + Vector3(0, 1.0, 0.3))
-	for lt in game.loot:
-		var mi := MeshKit.add(self, MeshKit.sphere(0.22, 6), MeshKit.glow(Color("#ffd27a"), 2.5), lt.pos + Vector3(0, 0.6, 0))
-		mi.visible = not lt.taken
-		_loot[lt] = mi
 
 
 func _sync_world_objects(game: GameSim, dt: float) -> void:
@@ -223,10 +188,6 @@ func _sync_world_objects(game: GameSim, dt: float) -> void:
 		_switches[sw].emission = Color("#5ad1ff") if sw.on else Color("#3a4252")
 	for m in _movers:
 		_movers[m].position = m.pos + Vector3(0, m.size.y * 0.5, 0)
-	for lt in _loot:
-		var mi: MeshInstance3D = _loot[lt]
-		mi.visible = not lt.taken
-		mi.position = lt.pos + Vector3(0, 0.6 + sin(_time * 3.0) * 0.08, 0)
 
 
 func sync(game: GameSim, dt: float) -> void:
@@ -241,12 +202,7 @@ func sync(game: GameSim, dt: float) -> void:
 		# ドリルで削られている間は震える
 		var shaking: bool = b.progress > 0.0 and not b.broken
 		m.position.x = b.center.x + (sin(_time * 90.0) * 0.02 if shaking else 0.0)
-	for c in game.chests:
-		var v: Array = _chests.get(c.id, [])
-		if v.is_empty() or not c.opened:
-			continue
-		v[0].rotation.x += (-1.9 - v[0].rotation.x) * minf(1.0, dt * 8.0)
-		v[1].light_energy = maxf(0.0, v[1].light_energy - dt * 2.0)
+	_items.sync(game, dt)
 	for n in game.npcs:
 		var r: Node3D = _npcs.get(n.id)
 		if r:
@@ -264,22 +220,6 @@ func sync(game: GameSim, dt: float) -> void:
 			_set_npc_face(info, face)
 			_play_npc(info, _npc_anim_for(game, n, info))
 	_sync_leaving(game, dt)
-	# 拾える物
-	var alive := {}
-	for k in game.pickups:
-		alive[k] = true
-		var m: MeshInstance3D = _pickups.get(k)
-		if m == null:
-			var color := Color("#ffcf3a") if k.kind == "cells" else (Color("#5ad1ff") if k.kind == "energy" else Color("#7dff8a"))
-			var s := 0.12 if k.kind == "cells" else 0.18
-			m = MeshKit.add(self, MeshKit.sphere(s, 4), MeshKit.glow(color, 2.0))
-			_pickups[k] = m
-		m.position = k.pos + Vector3(0, sin(_time * 4.0 + k.age) * 0.05, 0)
-		m.rotation.y = _time * 3.0
-	for k in _pickups.keys():
-		if not alive.has(k):
-			_pickups[k].queue_free()
-			_pickups.erase(k)
 
 
 ## 住人のモデルを置く：材質を複製し（顔の区画のずれを共有しない）、待機の動作をくり返す

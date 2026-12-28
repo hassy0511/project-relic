@@ -620,6 +620,12 @@ func _town_steps() -> Array:
 ## （替わったら部屋を作り直す。画面が 0.6 秒暗くなるので、その向きは "wait": 60 ほどにする）
 ## "walk": true：撮るまでの間、look の向きへ歩き続ける（箱・樽に歩いて当たって止まるかの確かめ。自由なカメラでも "look" で向きを決める）
 ## "jump": n：撮るまでの間の初めの n 刻み、跳ぶボタンを押す（"walk" と合わせて、跳んで乗れない所・頭が当たる所の確かめ）
+## "flags": [名前, …]：その向きの間だけ立てるフラグ（仕掛け・触れる物の状態：switch.<id>・door.<id>・broken.<id>・chest.<id>・beacon.<id>・ch1.drive_powered など）。
+##   次の向きで下ろす。"unflags"：下ろすフラグ（拾った印 "got.<id>" など）。どちらも、変わったら部屋を作り直す
+## "break": [id, …]：壊れた姿にする壊せる物（ボス部屋の柱はセーブしないのでフラグで作れない）
+## "drop": [名前, …]：部屋に入った直後に下ろすフラグ（ボスのいない部屋で、閉じたままの炉心の扉を撮る：倒したことにして入り、すぐ取り消す）
+## "then"・"then_wait"：待ったあとに立てるフラグと、それから撮るまでの刻み（扉が開く途中・球が入る途中。tools/audit_views_gimmicks.json）
+## "pickups": [[種類, x, y, z], …]：敵が落とす物を置いて撮る（小物の見た目の確かめ。tools/audit_views_props3.json）
 ## "back_lights": [明るさ, ちらつき, 消えた割合]：部屋のオルドの背の上の遠くの町の灯（OrdoView.set_back_lights。既定は消えている）
 func _audit_steps() -> Array:
 	var path := String(main.args.get("audit_views", ProjectSettings.globalize_path("res://") + "../tools/audit_views.json"))
@@ -642,25 +648,30 @@ func _audit_steps() -> Array:
 			g.set_flag("ch1.ordo_restarted", vs == "lit")
 			if vs == "lit" and main.get("power") != null:
 				main.power.pending.clear()
-			# "flags"：その向きの間だけ立てるフラグ（仕掛けの状態：switch.<id>・door.<id>・broken.<id>・ch1.drive_powered など）。前の向きの分は下ろす。
-			# "break"：壊れた姿にする壊せる物の id（ボス部屋の柱はセーブしないのでフラグで作れない）
 			var vf: Array = v.get("flags", [])
+			var vu: Array = v.get("unflags", [])
 			for f in cur.flags:
 				g.set_flag(f, false)
 			for f in vf:
 				g.set_flag(f)
-			if g.room_id != v.room or vs != cur.state or vf != cur.flags or cur.broke:
+			var again: bool = vf != cur.flags or cur.broke or vu.any(func(f): return g.flag(f))
+			for f in vu:
+				g.set_flag(f, false)
+			if g.room_id != v.room or vs != cur.state or again:
 				g.load_room(v.room, v.get("spawn", ""))
 			cur.state = vs
 			cur.flags = vf
 			cur.broke = v.has("break")
-			# "drop"：部屋に入った直後に下ろすフラグ（ボスのいない部屋で、閉じたままの炉心の扉を撮る：倒したことにして入り、すぐ取り消す）
 			for f in v.get("drop", []):
 				g.set_flag(f, false)
 			for id in v.get("break", []):
 				for b in g.breakables:
 					if b.id == id:
 						g.break_breakable(b)
+			g.pickups.clear()
+			for k in v.get("pickups", []):
+				g.spawn_pickup(k[0], 1, Vector3(k[1], k[2], k[3]))
+				g.pickups[-1].vel = Vector3.ZERO
 			for t in g.triggers:
 				t.fired = true
 			if v.has("eye"):

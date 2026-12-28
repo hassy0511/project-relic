@@ -1508,15 +1508,17 @@ func _sync_world(game: GameSim, dt: float) -> void:
 		_beacon_beam(b)
 
 
-## セーブビーコンの定常の光（beacon：定常 0.3）：光柱の素材の筋を台の上から天へ（足し合わせ。軸のまわりでカメラを向く）。
+## セーブビーコンの定常の光（beacon：定常 0.3）：光柱の素材の筋を、床にはめた琥珀の目（ItemView、部品 props/beacon の真ん中）から天へ（足し合わせ。軸のまわりでカメラを向く）。
 ## 下ほど明るく、上へ消える。素材の光柱は上下の端で消えるので、台を中心に上下へ伸ばし、下半分は床に隠す。
 ## 前は PropsView の半透明の円柱（一様な淡い色で、光より白っぽい柱に見えた）
 func _beacon_beam(b) -> void:
-	var base: Vector3 = b.pos + Vector3(0, 0.35, 0)
+	var base: Vector3 = b.pos + Vector3(0, 0.03, 0)
 	var pl := 0.9 + 0.1 * sin(_time * 2.0 + b.pos.x)
 	# 素材の光柱は四角の幅の 1 割ほどが芯、3 割ほどがにじみ：外の筋 3.6 m（にじみ約 1 m）、内の筋 1.4 m（芯）
 	vfx.streak(Vfx.PILLAR, base - Vector3(0, 12.0, 0), base + Vector3(0, 12.0, 0), 3.6, _c(AMBER, 0.42 * pl))
 	vfx.streak(Vfx.PILLAR, base - Vector3(0, 9.0, 0), base + Vector3(0, 9.0, 0), 1.4, _c(PALE, 0.32 * pl))
+	# 足もとの丸い光：光柱の下の端が床でまっすぐ切れて見えないように
+	vfx.sprite(Vfx.SOFT, base, 1.2, Color(AMBER, 0.28 * pl), Vfx.FLAT, _flat())
 
 
 ## ナゴミの目（核の前）：見た目があればその位置から、無ければハルの右肩の横（NagomiView.OFFSET）から、look の向きへ 0.13 m
@@ -1727,18 +1729,21 @@ func _chest_open(c) -> void:
 
 
 ## 開ける前の宝箱（relic_glow：箱縁 0.2）：蓋の合わせ目が琥珀の細い光で縁取られ、錠前が淡く脈打つ。
-## 目印（0.3）：ときどき箱の上へ光の点が浮かぶ（遠くからも見つけやすく）。箱は PropsView の形（1.2×0.55×0.8、蓋は 0.55 から上、正面 +Z）
+## 目印（0.3）：ときどき箱の上へ光の点が浮かぶ（遠くからも見つけやすく）。箱は ItemView の部品（1.2×0.8×0.8 の角を 0.11 m 落とした八角、蓋は 0.55 から上、正面 +Z）
+const CHEST_SEAM := [Vector3(-0.485, 0.54, -0.4), Vector3(0.485, 0.54, -0.4), Vector3(0.6, 0.54, -0.285), Vector3(0.6, 0.54, 0.285),
+	Vector3(0.485, 0.54, 0.4), Vector3(-0.485, 0.54, 0.4), Vector3(-0.6, 0.54, 0.285), Vector3(-0.6, 0.54, -0.285)]
+
+
 func _chest_idle(c) -> void:
 	var b := Basis(Vector3.UP, c.yaw)
 	var pl := 0.8 + 0.2 * sin(_time * 2.4 + c.pos.x * 0.7)
-	var corners := [Vector3(-0.62, 0.56, -0.42), Vector3(0.62, 0.56, -0.42), Vector3(0.62, 0.56, 0.42), Vector3(-0.62, 0.56, 0.42)]
-	for i in 4:
-		var a: Vector3 = c.pos + b * corners[i]
-		var e: Vector3 = c.pos + b * corners[(i + 1) % 4]
+	for i in CHEST_SEAM.size():
+		var a: Vector3 = c.pos + b * CHEST_SEAM[i]
+		var e: Vector3 = c.pos + b * CHEST_SEAM[(i + 1) % CHEST_SEAM.size()]
 		# 合わせ目の細い琥珀の線（普通の半透明：白磁の上でも琥珀に見える）と、まわりのにじみ（足し合わせ）
 		vfx.streak(Vfx.DOT, a, e, 0.022, Color(AMBER, 0.85 * pl))
 		vfx.streak(Vfx.GRAIN, a, e, 0.12, _c(AMBER, 0.2 * pl))
-	var lock: Vector3 = c.pos + b * Vector3(0, 0.47, 0.44)
+	var lock: Vector3 = c.pos + b * Vector3(0, 0.41, 0.445)
 	vfx.sprite(Vfx.DOT, lock, 0.09, Color(AMBER, 0.95))
 	vfx.sprite(Vfx.GRAIN, lock, 0.45, _c(AMBER, 0.32 * pl))
 	if (_frame + int(c.pos.x * 7.0)) % 30 == 0:
@@ -1747,14 +1752,15 @@ func _chest_idle(c) -> void:
 		g.fin = 0.35
 
 
-## 置いてある遺物（relic_glow の待機：目印 0.3）：遺物の光の玉（PropsView、置いた所の 0.6 m 上）のまわりの琥珀の光の輪郭と、
+## 置いてある遺物（relic_glow の待機：目印 0.3）：浮いた遺物（ItemView、置いた所の 0.6 m 上）のまわりの琥珀の光の輪郭と、
 ## まわりをゆっくり上がる星の光（下からも見える目印。遺物はたいてい台や棚の上）、足元の淡い輪（上から見たとき）
 func _loot_idle(lt) -> void:
 	var g: Vector3 = lt.pos + Vector3(0, 0.04, 0)
 	var orb: Vector3 = lt.pos + Vector3(0, 0.6, 0)
 	var pl := 0.8 + 0.2 * sin(_time * 2.0 + lt.pos.z)
 	vfx.sprite(Vfx.RING, g, 0.45 / Vfx.RING_FRAC, _c(AMBER, 0.3 * pl), Vfx.FLAT, _flat(_time * 0.4))
-	vfx.sprite(Vfx.SOFT, orb, 0.95 * pl, Color(AMBER, 0.45))
+	# にじみは物の後ろに置く（前に置くと物の色と形が白くぼける）
+	vfx.sprite(Vfx.SOFT, _to_cam(orb, -0.4), 1.1 * pl, Color(AMBER, 0.45))
 	if (_frame + int(lt.pos.x * 5.0)) % 12 == 0:
 		var a := _rng.randf() * TAU
 		var q := vfx.emit(Vfx.GLINT, orb + Vector3(sin(a) * 0.4, _rng.randf_range(-0.45, 0.1), cos(a) * 0.4), Vector3(0, 0.45, 0), 1.3, 0.32, 0.1, _c(AMBER, 0.55))

@@ -38515,7 +38515,14 @@
       -4.2
      ],
      "event": "ch1.r17.lever",
-     "prompt": "レバーを引く"
+     "prompt": "レバーを引く",
+     "part": "props/lever_stand",
+     "used": {
+      "any": [
+       "ch1.shortcut_open",
+       "ch1.ordo_restarted"
+      ]
+     }
     },
     {
      "type": "sign",
