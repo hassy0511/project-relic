@@ -501,7 +501,8 @@ func play_part2(g: GameSim) -> void:
 
 
 ## B4 からの帰り道（再始動の後）：隠し部屋 r14 から駆動回廊 r12 → 歯車の間 r13 → 伝導路 r15 → 縦坑 r16 の上。上り下りするリフト（lift_powered）で
-## 底へ下り、心臓部前室 r18 へ。r18 の南の扉（再始動の後の出口 ch1.r18.to_r16）で r16 の底へ戻り、リフトで上へ運ばれて r15 へ出る
+## 底へ下り、心臓部前室 r18 へ。r18 の南の扉（再始動の後の出口 ch1.r18.to_r16）で r16 の底へ戻り、リフトで上へ運ばれて r15 へ出る。
+## そこから r13 → r12（奥の足場に着く）→ r17 → 近道のエレベーターで r02 → r01 → 町の下段まで、出口をたどって帰る
 func _b4_way_back(g: GameSim) -> void:
 	_warp(g, Vector3(4.2, 0, 0), PI / 2)
 	await _pump(g, 40)
@@ -536,4 +537,11 @@ func _b4_way_back(g: GameSim) -> void:
 	_warp(g, Vector3(0, 20.0, -5.0), PI)
 	await _pump(g, 40)
 	h.expect(g.room_id == "ch1.r15", "縦坑の上の足場から伝導路 r15 へ戻る（%s）" % g.room_id)
+	# 町まで。着いた目印で、入力なしのまま床に立っている（落ちない）ことも見る。前は r12 の目印 from_r13 が穴の上にあり、着くと落ち続けた
+	for st in [[Vector3(0, 0, -11), "ch1.r13"], [Vector3(0, 0, -14), "ch1.r12"], [Vector3(7.2, 0, -14), "ch1.r17"], [Vector3(-4.6, 0, -3), "ch1.r02"],
+			[Vector3(0, 0, -12), "ch1.r01"], [Vector3(0, 0, -13), "ch1.lower"]]:
+		_warp(g, st[0], PI)
+		await _pump(g, 60)
+		await _pump(g, 1500, func(): return not g.story.running_event())
+		h.expect(g.room_id == st[1] and g.player.grounded and g.player.pos.y > -0.5, "帰り道：%s へ着いて床に立つ（%s、%s）" % [st[1], g.room_id, g.player.pos.snapped(Vector3.ONE * 0.01)])
 
