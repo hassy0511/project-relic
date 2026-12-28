@@ -6,9 +6,10 @@ extends Node3D
 ## - 段差の自動乗り越え（0.35m）と地面への吸着（0.3m）は、接地中だけ有効。乗り越えは、壁とみなす向きの面のほか、
 ##   体の丸い底が低い段の角に当たったときも試す。上がる高さは、下ろして当たった段の上の面か角で測り、
 ##   動かし始めた足元（床に沿って動いた分は含める）から数える。横の壁にふさがれたら、壁に沿う向きで確かめ直す
-## - 空中では、カプセルの丸い底が段の角に乗り上げて押し上げられる分を打ち消す。2 つの壁に同時に当たったら（狭い角）、
-##   2 つの壁が交わる線に沿って動かす（まっすぐ落とす）
+## - 空中では、カプセルの丸い底が段の角に乗り上げて押し上げられる分を打ち消す。2 つの面に同時に当たったら（狭い角、縁の角と壁の間）、
+##   2 つの面が交わる線に沿って動かす。落ちながら縁へ押し込んだら、あと少しで乗る縁には乗せ、そうでなければ縁から落とす（LEDGE_MOUNT）
 ## - 45 度までの坂は床として扱う
+## - 縁の角と壁（家具と壁のすき間など）の間に体の丸い底がはさまり、下へも横へも落ちられない体は、立っている（接地）とみなす（wedged）
 ## - すでに重なっているキャラクターの体（突進中の突撃型が止まった所など）は、その動きの当たりにも押し出しにも数えない。
 ##   代わりに、重なりの外へ 1 刻み OVERLAP_PUSH まで押し離し（地形の壁で止まる動き。下へは押さない）、重なりを深める向きの動きは消す。
 ##   前は物理エンジンのめり込みの戻しが、壁・床を確かめずに体を押し出し、薄い壁の面を越えて床の中へ入れた（中が空の箱なので出られない）
@@ -28,6 +29,8 @@ const SNAP := 0.3
 const FLOOR_MIN_Y := 0.7071  # cos(45°)
 ## 空中で当たった床の面がこれより傾いていたら（縁の角）、面に沿って滑らせる（move_character）
 const EDGE_FLAT := 0.995
+## 空中で落ちながら縁の角へ押し込んだとき、当たった面がこれより平らなら縁へ乗せ（ハルで縁から 4.5 cm 下まで）、急なら縁から落とす
+const LEDGE_MOUNT := 0.87
 const MARGIN := 0.02
 ## 重なったキャラクターの体を 1 刻みに押し離す量（m）
 const OVERLAP_PUSH := 0.08
@@ -35,6 +38,14 @@ const OVERLAP_PUSH := 0.08
 const OVERLAP_MIN := 0.0
 ## 動きの二度目の確かめ（_pass_check）で、体を細くする量（m）。これより深くは地形に入らない
 const SLIM := 0.015
+
+## はさまったかの確かめ（wedged）：下へ WEDGE_PROBE だけ落としてみて、動いた量が WEDGE_FREE（m）より小さければはさまっている。
+## 縁に立っていられる限り（縁から 4 cm、Player.GROUND_EDGE）の傾きでは、この確かめで約 6 mm 動く。それより緩い傾きの線に沿うだけなら、立てる
+const WEDGE_PROBE := 0.05
+const WEDGE_FREE := 0.005
+## _advance の返り値
+const HIT_FLOOR := 1
+const HIT_UP := 2
 
 ## 二度目の確かめに使う細い体（元の半径・高さごと）
 var _slim := {}
@@ -114,7 +125,7 @@ func set_feet(body: CharacterBody3D, feet: Vector3) -> void:
 	body.position = feet
 
 
-## キャラクターを動かす。返り値：{ moved: 実際に動いた量, grounded: 接地しているか }
+## キャラクターを動かす。返り値：{ moved: 実際に動いた量, grounded: 接地しているか, held: 速く落ちているのに何かに載って止まっているか }
 func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground: bool = true) -> Dictionary:
 	body.collision_mask = body_mask(mask)
 	var start := body.position
@@ -132,15 +143,43 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		if push.length() > OVERLAP_PUSH:
 			push = push.normalized() * OVERLAP_PUSH
 		_move(body, push, excl)
+	var still := _still(delta, on_ground)
+	var touched := _advance(body, delta, excl, on_ground)
+	var hit_floor := (touched & HIT_FLOOR) != 0
+	# 地面への吸着（接地中だけ）
+	if on_ground:
+		var down := _move(body, Vector3(0, -SNAP, 0), excl, true, still, true)
+		if down != null and down.normal.y >= FLOOR_MIN_Y:
+			body.position += down.travel
+			hit_floor = true
+	var grounded := hit_floor
+	if not grounded:
+		var probe := _move(body, Vector3(0, -0.03, 0), excl, true)
+		grounded = probe != null and probe.normal.y >= FLOOR_MIN_Y and delta.y <= 0.01
+	if not grounded and delta.y <= 0.01 and body.position.y > start.y - WEDGE_FREE and (touched & HIT_UP) != 0:
+		grounded = _wedged(body, excl)
+	# 落ちているはずなのに、上を向いた面・角に当たったままこの刻みでほとんど動かなかった（すき間に少し食い込んだ体、壁へ押し付けたままの体）
+	var held := not on_ground and delta.y <= -WEDGE_PROBE and (touched & HIT_UP) != 0 and body.position.distance_to(start) < WEDGE_FREE
+	return {"moved": body.position - start, "grounded": grounded, "held": held}
+
+
+## 横へ動かない刻みで、接地して立っているだけか、足場に真上へ運ばれるとき：めり込みの戻しの横ずれを打ち消す（_move の説明）
+func _still(delta: Vector3, on_ground: bool) -> bool:
+	return (on_ground or delta.y > 0.0) and Vector2(delta.x, delta.z).length() < 1e-5
+
+
+## 体を delta だけ動かす。壁・縁に当たったら沿わせ、段を乗り越える（吸着はしない）。
+## 返り値：当たった面（HIT_FLOOR：床とみなす面か、乗り越えた段。HIT_UP：上を向いた面・角）
+func _advance(body: CharacterBody3D, delta: Vector3, excl: Array[RID], on_ground: bool) -> int:
 	var motion := delta
-	# 横へ動かない刻みで、接地して立っているだけか、足場に真上へ運ばれるとき：めり込みの戻しの横ずれを打ち消す（_move の説明）
-	var still := (on_ground or delta.y > 0.0) and Vector2(delta.x, delta.z).length() < 1e-5
-	var hit_floor := false
+	var still := _still(delta, on_ground)
+	var touched := 0
 	# 段の高さを数える元の足元。初めの量と、床に沿って滑らせた分で動いた所を足元とする（ほかの動きでは下がった分だけ数える）。
 	# 段の角に沿って押し上げられた分は含めない（前は押し上げられた所から数えたので、大きな体・速い動きでは 0.36 m を超える段も上れた）
 	var base_y := body.position.y
 	var along_floor := true
-	var last_wall := Vector3.ZERO
+	var last_face := Vector3.ZERO
+	var mount := false
 	for i in 4:
 		if motion.length_squared() < 1e-10:
 			break
@@ -152,12 +191,13 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 		var rem := col.remainder
 		along_floor = n.y >= FLOOR_MIN_Y
 		var corner := false
+		if n.y > 0.1:
+			touched |= HIT_UP
 		if n.y >= FLOOR_MIN_Y:
-			hit_floor = true
+			touched |= HIT_FLOOR
 		elif on_ground and (absf(n.y) < 0.3 or _rounded_edge(col, n)):
 			if _try_step(body, rem, base_y, excl):
-				hit_floor = true
-				motion = Vector3.ZERO
+				touched |= HIT_FLOOR
 				break
 			# 上れなかった段（高すぎる・上がふさがっている）の角や上向きの面：体を押し上げない（下の空中と同じ）。
 			# 前は接地中に角へ当たり続けると、体の丸い底が刻みごとに少しずつ角の上へ押し上がり、
@@ -169,32 +209,68 @@ func move_character(body: CharacterBody3D, delta: Vector3, mask: int, on_ground:
 			# 空中で傾いた面に当たったとき（体の丸い底が段・箱の縁の角に載った）は、面に沿って滑らせて縁から落とす。
 			# 前は真下に床の無いまま縁の上で止まり、接地しない（跳べない）まま宙に浮いて見えた（箱の縁・溝の縁・壁ぎわの灯の上）
 			slid = Vector3(rem.x, 0.0, rem.z).slide(n)
-		if not on_ground or corner:
-			# 空中：段の角で上へ押し上げられる分を打ち消す
+		if not on_ground and delta.y < 0.0 and n.y > 0.1 and n.y <= EDGE_FLAT and slid.y > 0.0:
+			# 落ちながら縁の角へ押し込んでいる（上へ逃げる向き）。前は上へ逃げる分を打ち消した残りがまた角へ向かい、
+			# 落ちる速さが押し込む速さに勝つまで、縁に張りついて宙に止まった（最大 0.8 秒。跳べる高さぎりぎりの箱へ跳んだとき）
+			mount = mount or n.y >= LEDGE_MOUNT
+			if not mount:
+				# 押し込む分は壁と同じに捨て、落ちる分だけを面に沿わせて縁から落とす
+				var into := Vector3(n.x, 0.0, n.z).normalized()
+				var side := Vector3(rem.x, 0.0, rem.z)
+				side -= into * minf(side.dot(into), 0.0)
+				rem = Vector3(side.x, minf(rem.y, 0.0), side.z)
+				slid = rem.slide(n)
+		if (not on_ground or corner) and not mount:
+			# 空中：段の角で上へ押し上げられる分を打ち消す（あと少しで乗る縁は、そのまま上へ沿わせて乗せる）
 			slid.y = minf(slid.y, maxf(delta.y, 0.0))
-		if not on_ground and n.y < FLOOR_MIN_Y:
-			# 空中で 2 つの壁の角にはまった：壁に沿わせた動きが前の壁へまた向かうなら、2 つの壁が交わる線の向きだけを残す。
+		if not on_ground and n.y <= EDGE_FLAT:
+			# 空中で 2 つの面（壁と壁、縁の角と壁）にはまった：面に沿わせた動きが前の面へまた向かうなら、2 つの面が交わる線の向きだけを残す。
 			# 前は 45 度に開いた角へ押し込むと、2 つの壁の間で向きを変えるだけで 4 回の確かめを使い切り、
-			# 落ちる分が進まずに宙で止まったまま落ちる速さだけが増えた（隠し部屋 r14 の角で 11〜14 刻み）
-			if last_wall != Vector3.ZERO and slid.dot(last_wall) < -1e-5:
-				var crease := last_wall.cross(n)
+			# 落ちる分が進まずに宙で止まったまま落ちる速さだけが増えた（隠し部屋 r14 の角で 11〜14 刻み。宝箱の角と壁の間では 41 刻み）
+			if last_face != Vector3.ZERO and slid.dot(last_face) < -1e-5:
+				var crease := last_face.cross(n)
 				if crease.length() > 1e-3:
 					crease = crease.normalized()
 					slid = crease * rem.dot(crease)
-					slid.y = minf(slid.y, maxf(delta.y, 0.0))
-			last_wall = n
+					if slid.y > 0.0 and delta.y < 0.0 and not mount:
+						# 横へ押し込む分のほうが勝って上へ向かう：落ちる分だけにする
+						slid = crease * (minf(rem.y, 0.0) * crease.y)
+					if not mount:
+						slid.y = minf(slid.y, maxf(delta.y, 0.0))
+			last_face = n
 		motion = slid
-	# 地面への吸着（接地中だけ）
-	if on_ground:
-		var down := _move(body, Vector3(0, -SNAP, 0), excl, true, still, true)
-		if down != null and down.normal.y >= FLOOR_MIN_Y:
-			body.position += down.travel
-			hit_floor = true
-	var grounded := hit_floor
-	if not grounded:
-		var probe := _move(body, Vector3(0, -0.03, 0), excl, true)
-		grounded = probe != null and probe.normal.y >= FLOOR_MIN_Y and delta.y <= 0.01
-	return {"moved": body.position - start, "grounded": grounded}
+	return touched
+
+
+## はさまって落ちられないか：足元に真下の床が無くても、縁の角と壁などに支えられて、下へも横へも動けない体（mask は動くときと同じ）。
+## 体の底が当たったのに床とみなせない所で、ハルが立っていることにするか（Player）を決める
+func wedged(body: CharacterBody3D, mask: int) -> bool:
+	body.collision_mask = body_mask(mask)
+	var excl: Array[RID] = []
+	for ov in _overlaps(body, mask & (PLAYER | ENEMY)):
+		excl.append(ov.rid)
+	return _wedged(body, excl)
+
+
+## 空中の決まりで下へ少しだけ落としてみて、上を向いた面・角に当たったまま WEDGE_FREE も動かなければ、はさまっている（体は元の所へ戻す）。
+## 前は、体より狭いすき間（ギルドの受付の台と壁の間 0.4 m、r05 の箱と柱の間 0.6 m）へ落ちると、接地しないまま宙に浮き続け、
+## 跳べず、落ちる動作のまま、落ちる速さだけが増えた
+func _wedged(body: CharacterBody3D, excl: Array[RID]) -> bool:
+	var at := body.global_transform
+	var touched := _advance(body, Vector3(0.0, -WEDGE_PROBE, 0.0), excl, false)
+	var moved := body.position.distance_to(at.origin)
+	body.global_transform = at
+	return (touched & HIT_UP) != 0 and moved < WEDGE_FREE
+
+
+## 体を motion だけ水平に動かす道をふさぐ壁の、水平の向き（単位ベクトル）。ふさがっていなければ ZERO。歩いて越えられる段（STEP_HEIGHT）は数えない
+func wall_ahead(body: CharacterBody3D, motion: Vector3, mask: int) -> Vector3:
+	body.collision_mask = body_mask(mask)
+	var r := _test(body, body.global_transform.translated(Vector3(0, STEP_HEIGHT, 0)), motion, [])
+	if r == null:
+		return Vector3.ZERO
+	var n := r.get_collision_normal()
+	return Vector3(n.x, 0.0, n.z).normalized()
 
 
 ## 動きの確かめ（物理エンジンの body_test_motion）。exclude の体は、当たりにも、めり込みの戻し（押し出し）にも数えない。

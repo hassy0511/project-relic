@@ -36,6 +36,8 @@ var dead_time := 0.0
 var heals := 2
 
 var _coyote := 0.0
+## 落ちているのに、縁の角と壁などに支えられて止まった足元（Phys.move_character の held）。離れたら INF
+var _held_at := Vector3.INF
 var _jump_buffer := 0.0
 var _jumping := false
 var dash_time := 0.0
@@ -124,6 +126,7 @@ func anim() -> String:
 func teleport(p: Vector3, new_yaw = null) -> void:
 	pos = p
 	_safe_pos = p
+	_held_at = Vector3.INF
 	vel = Vector3.ZERO
 	dash_time = 0.0
 	_dash_jump = false
@@ -275,9 +278,16 @@ func _update_movement(dt: float) -> void:
 	var was_grounded := grounded
 	var snap := grounded and vel.y <= 0.0
 	var want := Vector3(vel.x * dt, -0.05 if snap else dy, vel.z * dt)
-	var res: Dictionary = g.phys.move_character(body, want, Phys.TERRAIN | Phys.BREAKABLE | Phys.ENEMY, snap)
+	var mask := Phys.TERRAIN | Phys.BREAKABLE | Phys.ENEMY
+	var res: Dictionary = g.phys.move_character(body, want, mask, snap)
 	pos = g.phys.feet_of(body)
-	grounded = res.grounded and vel.y <= 0.01 and _ground_below()
+	# 足元の真下に床が無くても、縁の角と壁の間に体の底がはさまって落ちられなければ、立っている（跳べる・歩いて出られる。Phys.wedged）
+	# 確かめでは分からない所（すき間に少し食い込んだ、壁へ押し付けている）でも、落ちているのに止まったら、そこから動くまでは立っていることにする
+	if res.held:
+		_held_at = pos
+	elif pos.distance_to(_held_at) >= Phys.WEDGE_FREE:
+		_held_at = Vector3.INF
+	grounded = vel.y <= 0.01 and (_held_at != Vector3.INF or (res.grounded and (_ground_below() or g.phys.wedged(body, mask))))
 	if grounded:
 		if not was_grounded:
 			g.emit_event({"type": "sfx", "id": "land"})

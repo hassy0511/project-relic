@@ -173,6 +173,135 @@ func _walk_off(g: GameSim, start: Vector3, dir: Vector2, back, what: String, jum
 	h.expect(ok, "%s：そこから部屋の中へ戻れる（%.2f, %.2f, %.2f）" % [what, g.player.pos.x, g.player.pos.y, g.player.pos.z])
 
 
+## 体より狭いすき間（家具と壁・柱の間）へ落ちてはさまった体は、縁の角と壁に支えられて立っている（接地し、跳べて、歩いて出られる）。
+## 前は接地しないまま宙に浮き続け、落ちる動作のまま跳べず、落ちる速さだけが増えた（Phys.wedged、2026-12-28）
+func test_wedged_in_gap_stands() -> void:
+	# [部屋, 台の上の始めの位置, 歩く向き, 説明]：台の上から歩いて（ふつうの操作だけで）すき間へ下りる
+	var g := _game("ch1.guild", ["ch1.chores_started"])
+	await h.settle()
+	for x in [-9.2, -7.6, -4.9]:
+		await _walk_off(g, Vector3(x, 1.12, 7.0), Vector2(0, 1), Vector3(x, 0, 4.0), "リタの受付台の上から後ろの壁の方へ（x %.1f）" % x)
+		await _wedge_jump(g, Vector3(x, 1.10, 7.65), "受付台と後ろの壁の間（x %.1f）" % x)
+	h.free_game(g)
+	g = _game("ch1.r05", ["ch1.got_spark"])
+	await h.settle()
+	for x in [-2.7, -2.3]:
+		await _walk_off(g, Vector3(x, 0.30, 9.8), Vector2(0, 1), Vector3(-2.4, 0, 7.0), "r05 の低い箱の上から厚い壁の方へ（x %.1f）" % x)
+		await _wedge_jump(g, Vector3(x, 0.17, 10.55), "r05 の低い箱と厚い壁の間（x %.1f）" % x)
+		# 速く落ちてすき間に 1.5 cm 食い込んだ体（二度目の確かめの細い体の分）も同じ
+		await _wedge_jump(g, Vector3(x, 0.09, 10.562), "r05 の低い箱と厚い壁の間に食い込んだ所（x %.1f）" % x)
+	h.free_game(g)
+	g = _game("ch1.mid", ["ch1.chores_started"])
+	await h.settle()
+	for p in [Vector3(-10.65, 0.70, 10.17), Vector3(7.35, 0.70, 10.17), Vector3(44.67, 0.70, 7.25)]:
+		await _wedge_jump(g, p, "町の中段の鉢・箱と細い柱の間 %s" % str(p))
+	h.free_game(g)
+
+
+## 位置 p のすき間へ、入力なしで少し上から落とす：20 刻みのうちに立ち、跳べる
+func _wedge_jump(g: GameSim, p: Vector3, what: String) -> void:
+	g.player.teleport(p + Vector3(0, 0.05, 0), 0.0)
+	g.player.grounded = false
+	var air := [0]
+	await h.run(g, 40, func(_i):
+		if not g.player.grounded:
+			air[0] += 1
+		return {})
+	h.expect(g.player.grounded and air[0] <= 20, "%s：立っている（接地 %s、宙にいた %d 刻み、%s）" % [what, g.player.grounded, air[0], str(g.player.pos)])
+	var y0: float = g.player.pos.y
+	var top := [y0]
+	await h.run(g, 30, func(i):
+		top[0] = maxf(top[0], g.player.pos.y)
+		return {"jump": i < 15})
+	h.expect(top[0] - y0 > 0.5, "%s：跳べる（上がった高さ %.2f m）" % [what, top[0] - y0])
+	await h.run(g, 60, {})
+
+
+## 家具と壁のすき間がどの広さでも、入力なし・壁へ押す・箱へ押すのどれでも、落ちた体は宙に止まらない（立つか、床まで落ちる）。
+## 支えの無い所（2 つの壁の間の宙）では立たない
+func test_wedge_gap_widths() -> void:
+	var g := _game("ch1.training", [])
+	await h.settle()
+	var st: Vector3 = g.player.pos + Vector3(0, 0, 4.0)
+	g.phys.add_box(st + Vector3(0, 0.5, 0), Vector3(1.0, 0.5, 1.0))
+	var worst := [0, ""]
+	for gap in [0.36, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.69, 0.75]:
+		var wall := g.phys.add_box(st + Vector3(0, 1.5, -1.0 - gap - 0.5), Vector3(3.0, 1.5, 0.5))
+		await h.settle()
+		for mode in ["none", "wall", "box"]:
+			g.player.teleport(st + Vector3(0.1, 1.3, -1.0 - gap + 0.352), 0.0)
+			g.player.grounded = false
+			g.cam.yaw = PI if mode == "wall" else 0.0
+			var hang := [0, 0, g.player.pos.y]
+			await h.run(g, 60, func(_i):
+				var y: float = g.player.pos.y
+				hang[0] = hang[0] + 1 if not g.player.grounded and _i > 0 and absf(y - hang[2]) < 0.002 else 0
+				hang[1] = maxi(hang[1], hang[0])
+				hang[2] = y
+				return {} if mode == "none" else {"move_y": 1.0})
+			if hang[1] > worst[0]:
+				worst = [hang[1], "すき間 %.2f m・%s" % [gap, mode]]
+			h.expect(g.player.grounded, "すき間 %.2f m（%s）：止まったとき接地している（%s）" % [gap, mode, str(g.player.pos - st)])
+		g.phys.remove(wall)
+	h.expect(worst[0] <= 5, "すき間へ落ちて宙に止まらない（いちばん長い %d 刻み：%s）" % worst)
+	h.free_game(g)
+
+
+## 箱の角と壁に同時に当たる所（横へは抜けられる）へ落ちても、面から面へ向きを変えるだけで止まらず、交わる線に沿って抜けるか立つ
+## （隠し部屋 r14 の宝箱と北の柱の間、町の下段の収納箱と建物の角の間。前は最大 41 刻み・69 刻み宙に止まった）
+func test_corner_slide_does_not_hang() -> void:
+	var worst := [0, ""]
+	for c in [["ch1.r14", ["ch1.drill_developed"], Vector3(-3.9, 0.76, -4.29), Vector3(0.1, 0, 0), 9],
+			["ch1.lower", ["ch1.chores_started"], Vector3(47.70, 1.15, 7.35), Vector3(0.01, 0, 0), 9]]:
+		var g := _game(c[0], c[1])
+		await h.settle()
+		for k in int(c[4]):
+			for deg in [-1, 0, 90, 180, 270]:
+				var at: Vector3 = c[2] + c[3] * k
+				g.player.teleport(at, 0.0)
+				g.player.grounded = false
+				g.cam.yaw = maxf(deg, 0.0) * U.DEG
+				var hang := [0, g.player.pos.y]
+				await h.run(g, 45, func(i):
+					var y: float = g.player.pos.y
+					if i > 1 and not g.player.grounded and absf(y - hang[1]) < 0.002:
+						hang[0] += 1
+					hang[1] = y
+					return {} if deg < 0 else {"move_y": 1.0})
+				if hang[0] > worst[0]:
+					worst = [hang[0], "%s %s、入力 %s" % [c[0], str(at), "なし" if deg < 0 else "%d 度" % deg]]
+		h.free_game(g)
+	h.expect(worst[0] <= 10, "箱の角と壁の間で宙に止まらない（いちばん長い %d 刻み：%s）" % worst)
+
+
+## 落ちながら箱の縁の角へ押し込み続けても、縁に張りついて宙に止まらない（箱の縁に体の底が 0.05〜0.34 m 掛かった所から）
+func test_press_into_edge_falls() -> void:
+	var g := _game("ch1.training", [])
+	await h.settle()
+	var st: Vector3 = g.player.pos + Vector3(0, 0, 4.0)
+	g.phys.add_box(st + Vector3(0, 0.5, 0), Vector3(1.0, 0.5, 1.0))
+	await h.settle()
+	var worst := [0, ""]
+	for d in [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.34]:
+		for deg in [0.0, 45.0]:
+			var r2 := Player.RADIUS * Player.RADIUS
+			g.player.teleport(st + Vector3(0, 1.0 - Player.RADIUS + sqrt(r2 - d * d) + 0.004, -1.0 - d), 0.0)
+			g.player.grounded = false
+			g.cam.yaw = deg * U.DEG
+			g.player.vel = U.yaw_to_dir(g.cam.yaw) * 7.0
+			var hang := [0, g.player.pos.y]
+			await h.run(g, 60, func(_i):
+				var y: float = g.player.pos.y
+				if _i > 0 and not g.player.grounded and absf(y - hang[1]) < 0.002:
+					hang[0] += 1
+				hang[1] = y
+				return {"move_y": 1.0})
+			if hang[0] > worst[0]:
+				worst = [hang[0], "縁から %.2f m・%d 度" % [d, int(deg)]]
+	h.expect(worst[0] <= 6, "縁へ押し込みながら落ちても宙に止まらない（いちばん長い %d 刻み：%s）" % worst)
+	h.free_game(g)
+
+
 ## ハルの家：ベッドから西の壁・北の壁の方へ下りても、ベッドと壁の間に引っかからない（前は 0.6 m・0.5 m のすき間で宙づりのまま出られなかった）
 func test_home_bed_no_hang() -> void:
 	var g := _game("ch1.home", ["ch1.chores_started"])
