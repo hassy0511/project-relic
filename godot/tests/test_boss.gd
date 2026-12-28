@@ -92,6 +92,47 @@ func test_boss_push_stops_at_pillar() -> void:
 	h.free_game(g)
 
 
+## 閂の胴の押し出しはなめらか：1 刻みに Kannuki.PUSH_STEP までしか動かさず、胴の中に長く残さず、胴と壁の間から横へ逃がす。
+## 前は胴の軸がハルを通り越すと、1 刻みで最大 2 m ほど跳んだ。鼻先と壁の間では、入力が無いと胴の中に残り続けた
+func test_boss_push_is_continuous() -> void:
+	var g := _arena()
+	await h.settle()
+	g.god_mode = true
+	var b = g.boss
+	var need: float = g.tuning.boss.bodyRadius + 0.5
+	# [説明, 胴の位置, 胴の向き, ハルの位置, 胴の 1 刻みの動き, 胴の 1 刻みの回り（度）]
+	var r_wall: float = g.tuning.boss.arenaRadius - Player.RADIUS - 0.02
+	var nose: float = g.tuning.boss.arenaRadius - 0.6 - g.tuning.boss.bodyHalfLen
+	var cases := [
+		["軸のすぐ横（床の真ん中）", Vector3(0, 0, 0), 0.0, Vector3(0.05, 0.02, 2.0), Vector3.ZERO, 0.0],
+		["突きの軸が通り越す", Vector3(-2.0, 0, 0), 0.0, Vector3(0.0, 0.02, 1.0), Vector3(0.33, 0, 0), 0.0],
+		["回転薙ぎの端", Vector3(0, 0, 0), 0.0, Vector3(2.0, 0.02, 4.0), Vector3.ZERO, 5.0],
+		["鼻先と壁の間（正面）", Vector3(0, 0, nose), 0.0, Vector3(0.0, 0.02, r_wall), Vector3.ZERO, 0.0],
+		["鼻先と壁の間（少し横）", Vector3(0, 0, nose), 0.0, Vector3(-0.3, 0.02, r_wall - 0.01), Vector3.ZERO, 0.0],
+	]
+	for c in cases:
+		g.player.teleport(c[3], 0.0)
+		b.pos = c[1]
+		b.yaw = c[2]
+		var big := 0.0
+		var inside := 0
+		for i in 60:
+			if i < 24:
+				b.pos += c[4]
+				b.yaw += float(c[5]) * U.DEG
+			await h.tree.physics_frame
+			var before: Vector3 = g.player.pos
+			b._push_player_out()
+			big = maxf(big, U.hdist(before, g.player.pos))
+			if need - U.hdist(b.closest_point(g.player.pos + Vector3(0, 1.0, 0)), g.player.pos) > 0.15:
+				inside += 1
+		h.expect(big <= Kannuki.PUSH_STEP + 0.01, "%s：1 刻みの押し出しは %.2f m まで（%.2f m）" % [c[0], Kannuki.PUSH_STEP, big])
+		var left: float = need - U.hdist(b.closest_point(g.player.pos + Vector3(0, 1.0, 0)), g.player.pos)
+		h.expect(left < 0.15 and inside <= 15, "%s：胴の中に残らない（あと %.2f m、中にいた %d 刻み）" % [c[0], left, inside])
+		h.expect(U.hdist(g.player.pos, b.arena) < g.tuning.boss.arenaRadius - Player.RADIUS + 0.05, "%s：壁の中へ押し込まない（%s）" % [c[0], str(g.player.pos)])
+	h.free_game(g)
+
+
 func test_boss_phase_transitions() -> void:
 	var g := _arena()
 	await h.settle()

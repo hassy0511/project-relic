@@ -18,6 +18,13 @@ const ARM_LOCAL := {
 	"rl": Vector3(2.4, 0.7, -3.35), "rr": Vector3(-2.4, 0.7, -3.35),
 }
 const ARM_R := 1.3
+## 胴がハルを押し出す量の、1 刻みの上限（m）。回転薙ぎの胴の端が 1 刻みに動く量（約 0.4 m）より大きくする（胴の中に取り残さない）
+const PUSH_STEP := 0.5
+## 胴と壁の間から横へ回って出すときの、1 刻みの量（m）。ハルのダッシュと同じ速さ
+const ESCAPE_STEP := 0.25
+## 押し出しの余裕（m）：胴の面とハルの体が触れる手前まで押す分。これより浅ければ、壁ぎわでも横へは回さない
+const PUSH_SLACK := 0.15
+const PUSH_MASK := Phys.TERRAIN | Phys.BREAKABLE
 const LINES := {
 	"intro": [["ナゴミ", "『侵入者を排除します』……だそうです"], ["ハル", "通してもらうよ、閂さん！"]],
 	"phase2": [["ナゴミ", "レールから降りてきます！ 床に気をつけて！"]],
@@ -60,6 +67,8 @@ var _hp_floor_taken := 0.0
 var _summon_cd := 0.0
 var _rail_face := 0.0
 var _recover_time := 1.0
+## 壁と胴の間から横へ回って出す向き（0 なし、±1。出るまで変えない）
+var _escape_side := 0.0
 
 
 func _init(g, center_pos: Vector3, start_yaw: float) -> void:
@@ -656,7 +665,10 @@ func _update_hazards(dt: float) -> void:
 				_heat_timer = c.heat.every
 
 
-## 胴の中に入り込んだプレイヤーを外へ押し出す（胴は 10 m あるので物理の柱だけでは足りない）
+## 胴の中に入り込んだプレイヤーを外へ押し出す（胴は 10 m あるので物理の柱だけでは足りない）。1 刻みに PUSH_STEP まで。
+## 前は足りない分を 1 刻みで全部動かしたので、壁の角（炉心の扉のわきなど）で胴の中に残っていたハルが、
+## 胴の向きが少し変わって出られるようになった刻みに、いちどに最大 2 m 跳んだ。
+## 外への道が壁・柱でふさがれているときは、胴のまわりを壁に沿って横へ回って出す（前は 2 秒以上、胴と壁の間に残ることもあった）
 func _push_player_out() -> void:
 	var c: Dictionary = game.tuning.boss
 	var p = game.player
@@ -664,15 +676,42 @@ func _push_player_out() -> void:
 		return
 	var cp := closest_point(p.pos + Vector3(0, 1.0, 0))
 	var off := Vector3(p.pos.x - cp.x, 0.0, p.pos.z - cp.z)
-	var need: float = c.bodyRadius + 0.5
-	if off.length() >= need or p.pos.y > pos.y + 4.4:
+	var depth: float = c.bodyRadius + 0.5 - off.length()
+	if depth <= 0.0 or p.pos.y > pos.y + 4.4:
+		_escape_side = 0.0
 		return
 	if off.length() < 0.01:
 		off = Vector3(-forward().z, 0.0, forward().x)
-	var push := off.normalized() * (need - off.length())
-	# 宙にいるハルを押し出すときは、段差の乗り越え・地面への吸着をしない（縁の角で持ち上げない）
-	game.phys.move_character(p.body, push, Phys.TERRAIN | Phys.BREAKABLE, p.grounded)
+	var dir := off.normalized()
+	var wall := Vector3.ZERO
+	if depth > PUSH_SLACK:
+		wall = game.phys.wall_ahead(p.body, dir * depth, PUSH_MASK)
+	if wall == Vector3.ZERO:
+		_escape_side = 0.0
+		_shove(dir * minf(depth, PUSH_STEP))
+		return
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	if _escape_side == 0.0:
+		# 回る向き：押すと壁に沿って滑る向き。真正面の壁なら、胴の近い端（鼻先・尾の先なら、軸から外れている側）
+		var along := dir.slide(wall).dot(side)
+		if absf(along) < 0.2:
+			along = side.dot(p.pos - pos)
+		_escape_side = 1.0 if along >= 0.0 else -1.0
+	var step := minf(depth, ESCAPE_STEP)
+	if _shove(side * _escape_side * step) < step * 0.25:
+		# そちらもふさがっている（壁の角）：次の刻みから反対へ回る
+		_escape_side = -_escape_side
+		_shove(dir * minf(depth, PUSH_STEP))
+
+
+## ハルを by だけ押す（壁・壊せる柱で止まり、沿って滑る）。返り値：水平に動いた距離。
+## 宙にいるハルを押し出すときは、段差の乗り越え・地面への吸着をしない（縁の角で持ち上げない）
+func _shove(by: Vector3) -> float:
+	var p = game.player
+	var before: Vector3 = p.pos
+	game.phys.move_character(p.body, by, PUSH_MASK, p.grounded)
 	p.pos = game.phys.feet_of(p.body)
+	return U.hdist(before, p.pos)
 
 
 ## 本体の物理の柱（プレイヤーを止める）は壁にぶつかるだけでよい
