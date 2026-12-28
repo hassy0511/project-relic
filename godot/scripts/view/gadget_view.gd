@@ -135,10 +135,23 @@ func _put(part: String, look: Dictionary, xf: Transform3D, state := "") -> Array
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = key.replace("/", "_").replace("|", "__").replace(".", "_").replace(":", "_")
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if state == "shadow":
+			b.mesh = _one_surface(b.mesh)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		b.node = mmi
 		_batches[key] = b
 	var batch: Batch = _batches[key]
 	return [batch, batch.add(xf)]
+
+
+## 影だけの物の形：材質の面を 1 つにまとめる（影の描画は面の数だけ増えるので、4 回が 1 回になる）。
+## 影を落とすのは、動く足場の天板と、壊れる前の柱・壁だけ（前の箱と同じ）
+static func _one_surface(m: Mesh) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in m.get_surface_count():
+		st.append_from(m, i, Transform3D.IDENTITY)
+	return st.commit()
 
 
 func _commit() -> void:
@@ -192,6 +205,7 @@ func _add_mover(m: Props.Mover, p: Dictionary, look: Dictionary) -> void:
 	var state := "power:" + str(m.cond)
 	for e in look.get("body", []):
 		it.move.append([_put(_part_of(e), look, at * _entry_xf(e)), _entry_xf(e)])
+		it.move.append([_put(_part_of(e), look, at * _entry_xf(e), "shadow"), _entry_xf(e)])
 	for e in look.get("lamps", []):
 		var h := _put(_part_of(e), look, at * _entry_xf(e), state)
 		it.move.append([h, _entry_xf(e)])
@@ -257,6 +271,8 @@ func _add_breakable(b: Props.Breakable, p: Dictionary, look: Dictionary) -> void
 	for k in ["body", "broken"]:
 		for e in look.get(k, []):
 			it[k].append([_put(_part_of(e), look, root * _entry_xf(e)), root * _entry_xf(e)])
+			if k == "body":
+				it[k].append([_put(_part_of(e), look, root * _entry_xf(e), "shadow"), root * _entry_xf(e)])
 	for e in look.get("lamps", []):
 		var h := _put(_part_of(e), look, root * _entry_xf(e), "on")
 		_lamp(h[0], "on")
