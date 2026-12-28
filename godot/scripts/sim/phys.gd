@@ -375,6 +375,9 @@ func _pass_check(body: CharacterBody3D, at: Transform3D, motion: Vector3, exclud
 	var cap := _capsule(body)
 	if cap == null:
 		return null
+	# 細くできないほど小さい体（今のゲームには無い）は確かめない
+	if cap.radius <= SLIM * 2.0:
+		return null
 	var key := Vector2(cap.radius, cap.height)
 	if not _slim.has(key):
 		var c := CapsuleShape3D.new()
