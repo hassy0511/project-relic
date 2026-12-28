@@ -630,7 +630,7 @@ func _audit_steps() -> Array:
 	var night := ["ch1.night", "ch1.ordo_stopped", "ch1.scolded", "ch1.debt_scene", "ch1.nico_rescued", "ch1.plaza_done"]
 	var state := String(main.args.get("audit_state", "day"))
 	var steps := []
-	var cur := {"state": state}
+	var cur := {"state": state, "flags": [], "broke": false}
 	for v in views:
 		steps.append({"ticks": 2, "setup": func():
 			var g: GameSim = main.game
@@ -642,9 +642,22 @@ func _audit_steps() -> Array:
 			g.set_flag("ch1.ordo_restarted", vs == "lit")
 			if vs == "lit" and main.get("power") != null:
 				main.power.pending.clear()
-			if g.room_id != v.room or vs != cur.state:
+			# "flags"：その向きの間だけ立てるフラグ（仕掛けの状態：switch.<id>・door.<id>・broken.<id>・ch1.drive_powered など）。前の向きの分は下ろす。
+			# "break"：壊れた姿にする壊せる物の id（ボス部屋の柱はセーブしないのでフラグで作れない）
+			var vf: Array = v.get("flags", [])
+			for f in cur.flags:
+				g.set_flag(f, false)
+			for f in vf:
+				g.set_flag(f)
+			if g.room_id != v.room or vs != cur.state or vf != cur.flags or cur.broke:
 				g.load_room(v.room, v.get("spawn", ""))
 			cur.state = vs
+			cur.flags = vf
+			cur.broke = v.has("break")
+			for id in v.get("break", []):
+				for b in g.breakables:
+					if b.id == id:
+						g.break_breakable(b)
 			for t in g.triggers:
 				t.fired = true
 			if v.has("eye"):
