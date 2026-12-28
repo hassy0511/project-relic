@@ -27,7 +27,7 @@
  {"name": "p3_r02_gear", "room": "ch1.r02", "spawn": "from_r01", "at": [6.037, 1.8, 2.005], "look": [7.2, 2.2, 5.2], "pitch": 8, "wait": 40},
  {"name": "p3_r02_gear_eye", "room": "ch1.r02", "spawn": "from_r01", "eye": [6.687, 2.7, 3.79], "target": [7.2, 2.4, 5.2], "wait": 40, "at": [4, 0, 0]},
  {"name": "p3_r02_marble_eye", "room": "ch1.r02", "spawn": "from_r01", "eye": [-7.851, 2.3, 6.036], "target": [-9, 2.0, 7], "wait": 40, "flags": ["ch1.ordo_restarted"], "unflags": ["got.ch1.r02.marble"], "reload": true, "at": [-4, 0, 2]},
- {"name": "p3_r02_marble", "room": "ch1.r02", "spawn": "from_r01", "at": [-6.395, 1.4, 4.815], "look": [-9, 1.7999999999999998, 7], "pitch": 8, "wait": 40},
+ {"name": "p3_r02_marble", "room": "ch1.r02", "spawn": "from_r01", "at": [-6.395, 1.4, 4.815], "look": [-9, 1.7999999999999998, 7], "pitch": 8, "wait": 40, "flags": ["ch1.ordo_restarted"], "unflags": ["got.ch1.r02.marble"]},
  {"name": "p3_r03_valve_eye", "room": "ch1.r03", "spawn": "from_r02", "eye": [-0.501, 3.5, -7.45], "target": [-1.8, 3.2, -8.2], "wait": 40, "unflags": ["ch1.ordo_restarted"], "at": [2, 0, -4]},
  {"name": "p3_r04_cells", "room": "ch1.r04", "spawn": "from_r03", "at": [-8.7, 0, 6.748], "look": [-10, 0.4, 9], "pitch": 14, "wait": 40},
  {"name": "p3_r04_cells_eye", "room": "ch1.r04", "spawn": "from_r03", "eye": [-9.25, 0.9, 7.701], "target": [-10, 0.6, 9], "wait": 40, "at": [-7, 0, 2]},
