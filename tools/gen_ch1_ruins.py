@@ -3,14 +3,37 @@
 
 灰色の箱の部屋を、寸法の表（docs/design/30_レベルデザイン設計.md 4.4）から組むための道具。
 出力の JSON が正本：細かい直しは JSON を直接編集してよい（その場合はこのスクリプトを再実行しない）。
-使い方：python3 tools/gen_ch1_ruins.py
+今の JSON には手で足した見た目（skin・dress・kit など）が入っているので、そのままでは上書きを断る。
+使い方：python3 tools/gen_ch1_ruins.py --out build/gen_ch1_ruins.json   （比べるために別のファイルへ書く）
+　　　　python3 tools/gen_ch1_ruins.py --force                          （手で足した見た目を捨てて、正本を作り直す）
 """
+import argparse
 import json
 import math
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "godot", "content", "areas", "ch1_ruins.json")
+MASTER = os.path.join(ROOT, "godot", "content", "areas", "ch1_ruins.json")
+
+ap = argparse.ArgumentParser(description="第 1 章の遺構の部屋データ（灰色の箱）を作る")
+ap.add_argument("--out", default=MASTER, help="書き出す先（省くと正本 godot/content/areas/ch1_ruins.json）")
+ap.add_argument("--force", action="store_true", help="手で足した見た目の入った JSON でも上書きする（見た目は消える）")
+ARGS = ap.parse_args()
+OUT = ARGS.out
+
+
+def dressed(path):
+    """path の部屋データに、この道具が書かない手作業の見た目（部屋の dress・kit、形の skin・dress）が入っているか"""
+    if not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8") as f:
+        rooms = json.load(f).get("rooms", {})
+    return any("dress" in r or "kit" in r or any("dress" in g for g in r.get("geometry", [])) for r in rooms.values())
+
+
+if not ARGS.force and dressed(OUT):
+    raise SystemExit("書き出しを止めた：%s には手で足した見た目が入っている。比べるだけなら --out で別のファイルへ、"
+                     "見た目を捨てて作り直すなら --force" % os.path.relpath(OUT, ROOT))
 
 # 階層ごとの色（壁・床／出っ張り／配管／光）
 LAYER = {
