@@ -24338,7 +24338,8 @@
      ],
      "yaw": 0,
      "event": "ch1.scope",
-     "prompt": "のぞく"
+     "prompt": "のぞく",
+     "hide": true
     },
     {
      "type": "npc",

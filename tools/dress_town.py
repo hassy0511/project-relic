@@ -716,6 +716,9 @@ def upper(room):
     G([0, -5, -20], [8, 5, 12])["skin"] = {"floor": "floor", "wall": "riser"}
     G([0, -2, 22], [16, 2, 12])["skin"] = {"floor": "wood", "wall": "stone2"}
     G([0, 0, 24], [1.6, 1.2, 1.6])["hide"] = True                 # 望遠鏡の台（upper_set の台が同じ所）
+    for p in room["props"]:
+        if p.get("id") == "ch1.upper.scope":
+            p["hide"] = True                    # 端末の箱は望遠鏡の台の中（描くと、上の面が台の上の面と同じ高さで重なる）
     # 展望台の縁の低い壁の上の手すり（体だけの箱）と、南の角の旗竿
     d.put("upper_set", [0, 0, 0], solid=[
         dress_solid.B(-8.47, -8.33, 1.2, 1.9, 16.4, 28.4, cam=False), dress_solid.B(8.33, 8.47, 1.2, 1.9, 16.4, 28.4, cam=False),

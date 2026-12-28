@@ -620,6 +620,8 @@ func _town_steps() -> Array:
 ## （替わったら部屋を作り直す。画面が 0.6 秒暗くなるので、その向きは "wait": 60 ほどにする）
 ## "walk": true：撮るまでの間、look の向きへ歩き続ける（箱・樽に歩いて当たって止まるかの確かめ。自由なカメラでも "look" で向きを決める）
 ## "jump": n：撮るまでの間の初めの n 刻み、跳ぶボタンを押す（"walk" と合わせて、跳んで乗れない所・頭が当たる所の確かめ）
+## "flags"・"unflags": [名前, …]：立てる・下ろすフラグ（開けた宝箱 "chest.<id>"、使ったビーコン "beacon.<id>" の見た目。変わったら部屋を作り直す）、
+## "pickups": [[種類, x, y, z], …]：敵が落とす物を置いて撮る（小物の見た目の確かめ。tools/audit_views_props3.json）
 ## "back_lights": [明るさ, ちらつき, 消えた割合]：部屋のオルドの背の上の遠くの町の灯（OrdoView.set_back_lights。既定は消えている）
 func _audit_steps() -> Array:
 	var path := String(main.args.get("audit_views", ProjectSettings.globalize_path("res://") + "../tools/audit_views.json"))
@@ -642,9 +644,18 @@ func _audit_steps() -> Array:
 			g.set_flag("ch1.ordo_restarted", vs == "lit")
 			if vs == "lit" and main.get("power") != null:
 				main.power.pending.clear()
-			if g.room_id != v.room or vs != cur.state:
+			var again := false
+			for pair in [["flags", true], ["unflags", false]]:
+				for f in v.get(pair[0], []):
+					again = again or g.flag(f) != pair[1]
+					g.set_flag(f, pair[1])
+			if g.room_id != v.room or vs != cur.state or again:
 				g.load_room(v.room, v.get("spawn", ""))
 			cur.state = vs
+			g.pickups.clear()
+			for k in v.get("pickups", []):
+				g.spawn_pickup(k[0], 1, Vector3(k[1], k[2], k[3]))
+				g.pickups[-1].vel = Vector3.ZERO
 			for t in g.triggers:
 				t.fired = true
 			if v.has("eye"):
