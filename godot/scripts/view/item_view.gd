@@ -25,8 +25,8 @@ const CHEST_REST := 0.7
 
 const BEACON := "props/beacon"
 ## ビーコンの目の明るさ：使う前（待機）→ 使ったあと（起動。フラグ beacon.<id>）
-const BEACON_IDLE := 0.35
-const BEACON_ON := 1.1
+const BEACON_IDLE := 0.3
+const BEACON_ON := 2.2
 
 const LEVER := "props/lever_stand"
 const LEVER_ARM := "props/lever_arm"
@@ -46,9 +46,9 @@ const SIZE := {"props/cell_s": 1.7, "props/energy": 2.0, "props/repair_s": 1.4, 
 	"props/marble": 2.6, "props/relic_gear": 2.2, "props/relic_valve": 2.2, "props/relic_gauge": 2.0}
 ## 拾う物の自分の明るさ（暗い部屋・夜でも形が読める）
 const SELF_LIT := 0.35
-## 置いてある物の真ん中の高さ・上下の揺れ・回る速さ（遺物の光の輪 Fx._loot_idle と同じ高さ）
 ## 拾う物の琥珀の明るさ（1 を超えると画面の色の決まりで白く飛び、琥珀に見えない）
 const BRIGHT_GLOW := 0.85
+## 置いてある物の真ん中の高さ・上下の揺れ・回る速さ（遺物の光の輪 Fx._loot_idle と同じ高さ）
 const LOOT_Y := 0.6
 const LOOT_BOB := 0.08
 const LOOT_SPIN := 0.9

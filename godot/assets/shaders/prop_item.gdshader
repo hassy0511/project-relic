@@ -12,6 +12,13 @@ uniform float self_lit = 0.0;
 // 汚れの強さ（0 = 新品）
 uniform float worn = 1.0;
 
+// 線形 → sRGB。gl_compatibility（スマホ・ブラウザ版）では、ALBEDO・EMISSION は sRGB で渡す決まり（描画の側が線形へ直す）。
+// 頂点の色は線形なので、そのまま渡すと 2 回線形へ直され、真鍮も琥珀も赤黒くなる
+vec3 to_out(vec3 c, bool srgb) {
+	vec3 s = mix(1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, 12.92 * c, step(c, vec3(0.0031308)));
+	return srgb ? s : c;
+}
+
 void fragment() {
 	float k = COLOR.a;
 	vec3 c = COLOR.rgb;
@@ -28,8 +35,8 @@ void fragment() {
 	c = mix(c, vec3(0.20, 0.115, 0.06), ch * clean);
 	// 光る面：部屋の明かりを受けると白く飛ぶので、受ける分は 3 割にし、発光は色を少し濃くする（琥珀のまま明るい）
 	vec3 e = c * mix(vec3(1.0), c, 0.6);
-	ALBEDO = c * mix(1.0, 0.3, lit);
+	ALBEDO = to_out(c * mix(1.0, 0.3, lit), OUTPUT_IS_SRGB);
 	ROUGHNESS = mix(mix(0.74, 0.5, 1.0 - matte), 0.12, glass);
 	METALLIC = brass * 0.35 + (1.0 - matte) * (1.0 - brass) * (1.0 - lit) * (1.0 - glass) * 0.1;
-	EMISSION = e * lit * glow + c * (1.0 - lit) * self_lit;
+	EMISSION = to_out(e * lit * glow + c * (1.0 - lit) * self_lit, OUTPUT_IS_SRGB);
 }

@@ -115,7 +115,7 @@ func test_items_states() -> void:
 	h.free_game(g)
 
 
-## 当たり判定との合い：箱の上の面 0.8 m・台の上の面 1.2 m、外の形は当たり判定の箱の 2.5 cm 以内。当たり判定の無いビーコンは 0.3 m より低く、
+## 当たり判定との合い：箱の上の面 0.8 m・台の上の面 1.2 m、外の形は当たり判定の箱の 2 cm 以内。当たり判定の無いビーコンは 0.3 m より低く、
 ## 踏む所（ハルが戻る真ん中から 0.5 m）は床の 3 cm 以内
 func test_items_fit_collision() -> void:
 	var iv := ItemView.new()
@@ -123,7 +123,7 @@ func test_items_fit_collision() -> void:
 	var lid: AABB = ItemView.lid_pose(0.0) * iv.mesh(ItemView.CHEST_LID).get_aabb()
 	var chest := body.merge(lid)
 	h.near(chest.end.y, 0.8, 0.005, "宝箱の上の面")
-	h.expect(absf(chest.size.x - 1.2) < 0.05 and chest.position.z > -0.415 and chest.end.z < 0.43, "宝箱の外の形（%s）" % chest)
+	h.expect(absf(chest.size.x - 1.2) < 0.05 and chest.position.z > -0.42 and chest.end.z < 0.42, "宝箱の外の形（%s）" % chest)
 	var lever := iv.mesh(ItemView.LEVER).get_aabb()
 	h.near(lever.end.y, 1.2, 0.005, "レバーの台の上の面")
 	h.expect(absf(lever.size.x - 0.8) < 0.05 and lever.position.z > -0.325 and lever.end.z < 0.325, "レバーの台の外の形（%s）" % lever)

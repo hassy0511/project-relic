@@ -1518,7 +1518,7 @@ func _beacon_beam(b) -> void:
 	vfx.streak(Vfx.PILLAR, base - Vector3(0, 12.0, 0), base + Vector3(0, 12.0, 0), 3.6, _c(AMBER, 0.42 * pl))
 	vfx.streak(Vfx.PILLAR, base - Vector3(0, 9.0, 0), base + Vector3(0, 9.0, 0), 1.4, _c(PALE, 0.32 * pl))
 	# 足もとの丸い光：光柱の下の端が床でまっすぐ切れて見えないように
-	vfx.sprite(Vfx.SOFT, base, 1.2, _c(AMBER, 0.18 * pl), Vfx.FLAT, _flat())
+	vfx.sprite(Vfx.SOFT, base, 1.2, _c(AMBER, 0.1 * pl), Vfx.FLAT, _flat())
 
 
 ## ナゴミの目（核の前）：見た目があればその位置から、無ければハルの右肩の横（NagomiView.OFFSET）から、look の向きへ 0.13 m
