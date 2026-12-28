@@ -349,6 +349,36 @@ func test_jump_onto_high_ledges() -> void:
 	h.free_game(g)
 
 
+## 体より少し狭いすき間（低い箱 2 つの角の間）へ歩いて押し込み続けても、床に立ったまま（接地が切れたり戻ったりして着地の音を繰り返さない）。
+## 前は r06 の低い箱 2 つの間で、1 秒に約 20 回着地の音が出て、走る動作と落ちる動作が入れ替わり続けた
+func test_push_into_narrow_gap_stays_grounded() -> void:
+	var g := _game("ch1.r06", ["ch1.fell_to_b2"])
+	await h.settle()
+	for deg in [45.0, 55.0, 60.0, 65.0]:
+		for stick in [0.4, 0.7, 1.0]:
+			var dir := Vector3(1, 0, 0).rotated(Vector3.UP, deg * U.DEG)
+			g.player.teleport(Vector3(-7.2, 0.01, -4.0), 0.0)
+			g.cam.yaw = atan2(dir.x, dir.z)
+			await h.run(g, 3, {})
+			g.drain_events()
+			var n := [0, 0]
+			await h.run(g, 150, func(_i):
+				for ev in g.drain_events():
+					if ev.type == "sfx" and ev.id == "land":
+						n[0] += 1
+				if not g.player.grounded:
+					n[1] += 1
+				return {"move_y": stick})
+			var what := "%d 度・倒す量 %.1f（止まった所 %s）" % [int(deg), stick, str(g.player.pos)]
+			h.expect(n[0] <= 2 and n[1] <= 10, "箱の角の間へ押し込んでも立ったまま：%s、着地の音 %d 回、宙にいた %d 刻み" % [what, n[0], n[1]])
+			# そこから跳べる
+			var y0: float = g.player.pos.y
+			await h.run(g, 14, {"jump": true})
+			h.expect(g.player.pos.y > y0 + 1.0, "そこから跳べる：%s、上がった高さ %.2f m" % [what, g.player.pos.y - y0])
+			await h.run(g, 50, {})
+	h.free_game(g)
+
+
 ## ハルの家：ベッドから西の壁・北の壁の方へ下りても、ベッドと壁の間に引っかからない（前は 0.6 m・0.5 m のすき間で宙づりのまま出られなかった）
 func test_home_bed_no_hang() -> void:
 	var g := _game("ch1.home", ["ch1.chores_started"])

@@ -19,6 +19,8 @@ const KILL_Y := -30.0
 ## 載って、当たった面が平ら（Phys.EDGE_FLAT より平ら。縁から 0.035 m まで）に見える所も立っていることにする
 ## （前は滑りもせず立ちもせず、縁の上の宙に止まった）
 const GROUND_EDGE := 0.04
+## 立っていた体の足がこれより床に近ければ、立ったままとみなす（m。_on_floor）
+const FLOOR_CONTACT := 0.02
 
 var game  # GameSim
 var body: CharacterBody3D
@@ -287,7 +289,8 @@ func _update_movement(dt: float) -> void:
 		_held_at = pos
 	elif pos.distance_to(_held_at) >= Phys.HELD_RANGE:
 		_held_at = Vector3.INF
-	grounded = vel.y <= 0.01 and (_held_at != Vector3.INF or (res.grounded and (_ground_below() or g.phys.wedged(body, mask))))
+	# 立っていた体は、足のすぐ下に床があるうちは立ったまま（_on_floor）
+	grounded = vel.y <= 0.01 and (_held_at != Vector3.INF or (res.grounded and (_ground_below() or g.phys.wedged(body, mask))) or (snap and _on_floor()))
 	if grounded:
 		if not was_grounded:
 			g.emit_event({"type": "sfx", "id": "land"})
@@ -305,6 +308,15 @@ func _update_movement(dt: float) -> void:
 	if pos.y < KILL_Y:
 		teleport(_safe_pos)
 		take_damage(10, pos, false, true)
+
+
+## 体の真下 FLOOR_CONTACT のうちに床（45 度まで）があるか。体より少し狭い所（2 つの箱の角の間など）へ歩いて押し込むと、
+## 横から当たった角のせいで Phys が足元の床を見落とす。前はそのたびに接地が切れ、着地の音と落ちる動作が 1 秒に約 20 回出た
+## （r06 の低い箱 2 つの角の間）
+func _on_floor() -> bool:
+	var mask := Phys.TERRAIN | Phys.BREAKABLE | Phys.ENEMY | Phys.PROP
+	var hit: Dictionary = game.phys.raycast(pos + Vector3(0, 0.3, 0), Vector3.DOWN, 0.3 + FLOOR_CONTACT, mask)
+	return not hit.is_empty() and hit.normal.y >= Phys.FLOOR_MIN_Y
 
 
 ## 足元の真下に地面があるか。カプセルの丸い底が段の角に引っかかっただけの状態を
