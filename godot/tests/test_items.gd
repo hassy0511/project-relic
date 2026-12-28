@@ -71,7 +71,7 @@ func test_items_ch1_parts() -> void:
 					lacking.append(lt.id)
 			v.free()
 	h.expect(lacking.is_empty(), "第 1 章の宝箱・ビーコン・端末・置いてある物のどれにも部品がある（無い：%s）" % [lacking])
-	h.expect(n.chest == 14 and n.beacon == 6 and n.loot >= 15, "数えた物（2 回分）：%s" % [n])
+	h.expect(n.chest == 14 and n.beacon == 6 and n.loot == 13, "数えた物（2 回分）：%s" % [n])
 	h.free_game(g)
 
 

@@ -22,7 +22,7 @@ void fragment() {
 	// 汚れの斑（茶を掛ける）と欠け（錆の点）。つや消しの面に強く、金具に弱く。光る所・ガラスには付けない
 	vec4 m = texture(detail_tex, UV / 1.3 + vec2(0.21, 0.43));
 	float g = smoothstep(0.52, 0.80, m.g) * (0.5 * matte + 0.35 * (1.0 - matte)) * worn;
-	float ch = smoothstep(0.86, 0.92, texture(detail_tex, UV / 0.8 + vec2(0.63, 0.17)).a) * matte * 0.75 * worn;
+	float ch = smoothstep(0.93, 0.97, texture(detail_tex, UV / 0.5 + vec2(0.63, 0.17)).a) * matte * 0.6 * worn;
 	float clean = (1.0 - lit) * (1.0 - glass);
 	c = mix(c, c * vec3(0.62, 0.44, 0.30), g * clean);
 	c = mix(c, vec3(0.20, 0.115, 0.06), ch * clean);
