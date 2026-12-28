@@ -175,7 +175,7 @@ func test_gadgets_doors_follow_state() -> void:
 		h.free_game(g2)
 
 
-## スイッチ：切は暗い琥珀、入は明るい琥珀と光の爪。輪は撃つと回る。もう入っているスイッチは入ったときから入の姿。残骸は片付くと消える
+## スイッチ：切は暗い琥珀、入は明るい琥珀と光の輪。輪は撃つと回る。もう入っているスイッチは入ったときから入の姿。残骸は片付くと消える
 func test_gadgets_switches_follow_state() -> void:
 	for c in [["ch1.r04", "ch1.r04.v1"], ["ch1.r12", "ch1.r12.s1"], ["ch1.r10", "ch1.r10.valve"], ["ch1.training", "ch1.tg1"]]:
 		var g := _game(c[0], [])
@@ -185,12 +185,12 @@ func test_gadgets_switches_follow_state() -> void:
 		var it: Dictionary = v.item(s)
 		h.expect(v.lamp_state(s) == "target", "%s は切：撃つ的の暗い琥珀" % c[1])
 		var before: Transform3D = v.shown(it.spin[0][0])
-		h.expect(it.on.all(func(e): return v.shown(e[0]) == GadgetView.GONE), "%s の光の爪は、入るまで見えない" % c[1])
+		h.expect(it.on.all(func(e): return v.shown(e[0]) == GadgetView.GONE), "%s の光の輪は、入るまで見えない" % c[1])
 		s.on = true
 		v.sync(g, 0.3)
 		h.expect(v.lamp_state(s) == "on", "%s は入：明るい琥珀" % c[1])
 		h.expect(not v.shown(it.spin[0][0]).is_equal_approx(before), "%s の輪は入ると回る" % c[1])
-		h.expect(it.on.all(func(e): return v.shown(e[0]) != GadgetView.GONE), "%s の光の爪が出る" % c[1])
+		h.expect(it.on.all(func(e): return v.shown(e[0]) != GadgetView.GONE), "%s の光の輪が出る" % c[1])
 		h.free_game(g)
 		var g2 := _game(c[0], ["switch." + String(c[1])])
 		var v2 := _view(g2)

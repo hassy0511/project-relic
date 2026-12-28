@@ -77,7 +77,7 @@
    "kit": "ruins_b1",
    "spin": [{"part": "ruins/g_orb_cage", "axis": [0, 1, 0], "turn": 180}],
    "lamps": ["ruins/g_orb_ball"],
-   "on": ["ruins/g_orb_rays"]
+   "on": ["ruins/g_orb_halo"]
   },
   "valve": {
    "type": "switch",

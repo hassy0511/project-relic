@@ -60,9 +60,12 @@ def deck(p: Part, W, DP, H, cut=0.3):
             y = -y_in + (k + 0.5) * 2 * y_in / int(DP / 0.55)
             p.box(G, (sx * gx - gw / 2 + 0.01, y - 0.03, H - 0.055), (sx * gx + gw / 2 - 0.01, y + 0.03, H - 0.012))
         # 外の白磁の板（真ん中で 1 か所の継ぎ目）
-        xa, xb = sorted((sx * (gx + gw / 2 + s), sx * x_in))
-        for y0, y1 in ((-y_in, -s / 2), (s / 2, y_in)):
-            p.box(I, (xa, y0, H - 0.07), (xb, y1, H))
+        for sy in (-1, 1):
+            # 角の真鍮をよける切り欠き（重ねると、同じ平面のほどきで真鍮の上の面が 1.5 cm 上がり、当たり判定より高くなる）
+            ax, ay = gx + gw / 2 + s, s / 2
+            nx, ny = hw - c - s, hd - c - s
+            poly = [(ax, ay), (x_in, ay), (x_in, ny), (nx, ny), (nx, y_in), (ax, y_in)] if nx > ax + 0.02 else [(ax, ay), (x_in, ay), (x_in, ny), (ax, ny)]
+            p.prism(I, [(sx * x, sy * y) for x, y in poly], H - 0.07, H)
     xi = gx - gw / 2 - s
     third = 2 * y_in / 3
     for k in range(3):
@@ -197,7 +200,7 @@ def arm_deck(name, W, DP, H, gap):
         p.box(B, (X - 0.62, y - 0.13, -0.03), (X - 0.5, y + 0.13, 0.21))
         # 案内の柱の前をつかむ板と、歯車の軸を持つ腕金
         ya, yb = sorted((y - sy * 0.2, y + sy * 0.07))
-        p.box(B, (X - 0.36, ya, 0.0), (X - 0.33, yb, 0.4))
+        p.box(B, (X - 0.36, ya, 0.0), (X - 0.33, yb, 0.34))
         ya, yb = sorted((y - sy * 0.06, sy * (PINION_Y + 0.07)))
         p.box(G, (X - 0.41, ya, 0.13), (X - 0.365, yb, 0.27))
         # 筋交い（平ら）
@@ -531,15 +534,10 @@ def orb_ball():
 
 
 def orb_glow():
-    """入ったときだけ見える、球のまわりの光の輪（足し合わせの材質 shaft。どの向きからも見えるよう 2 枚を直角に）"""
-    p = Part('g_orb_rays', '動力の球が入ったときだけ出る、輪の外の 8 つの光の爪（琥珀。撃つ前との違いを形で見せる）。原点：球の中心')
-    for k in range(8):
-        a = 22.5 + 45 * k
-        if 225 < a < 315:
-            continue
-        n0 = len(p.pieces)
-        p.prism(GL, [(0.74, -0.05), (0.96, 0.0), (0.74, 0.05)], -0.03, 0.03, 'y')
-        p.transformed(apply(rot('y', -a)), n0)
+    p = Part('g_orb_halo', '動力の球が入ったときだけ出る、籠の外の光の輪（4 つに切れた細い弧。撃つ前との違いを形で見せる）。原点：球の中心')
+    for a0, a1 in ((-22, 26), (34, 84), (96, 146), (154, 202)):
+        ring_arc(p, GL, 0.84, 0.026, a0, a1, 5, 5)
+        ring_arc(p, GL, 0.84, 0.026, a0, a1, 5, 5, plane='yz')
     return p
 
 
@@ -600,7 +598,7 @@ def crack_wall():
     p = Part('g_crack_wall', 'ひび割れた壁 4×1×4（ドリルで壊す）：黒鉛の枠、白磁の板が真ん中の真鍮の輪（ブレイクドリルの印 mark_break_drill と同じ、輪から 3 本のひび）から'
              '割れて段違いになり、すき間に暗い奥が見える。原点：箱の底の中心、正面 +Z')
     _crack_frame(p)
-    p.box(D, (-1.8, -0.3, 0.1), (1.8, -0.2, 3.78))
+    p.box(D, (-1.8, -0.365, 0.1), (1.8, -0.2, 3.78))
     A0 = HUB
     pieces = [
         ([(-1.74, 3.72), (-1.74, 2.3), (-1.0, 2.05), A0, (-0.15, 2.55), (-0.55, 3.0), (-0.9, 3.72)], 0.03),
@@ -611,7 +609,7 @@ def crack_wall():
         ([(-1.74, 2.3), (-1.74, 0.16), (-0.75, 0.16), (-0.5, 1.2), A0, (-1.0, 2.05)], -0.02),
     ]
     for poly, dy in pieces:
-        p.prism(I, inset(poly, 0.042), -0.44 + dy, -0.32, 'y')
+        p.prism(I, inset(poly, 0.045), -0.44 + dy, -0.34, 'y')
     # 真ん中：印の真鍮の輪と芯
     ring_arc(p, B, 0.27, 0.055, 0, 360, 14, 6, y=-0.475)
     for k in range(len(p.pieces) - 1, len(p.pieces)):

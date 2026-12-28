@@ -670,6 +670,15 @@ func _audit_steps() -> Array:
 		var walk: bool = v.get("walk", false)
 		var jump := int(v.get("jump", 0))
 		steps.append({"ticks": int(v.get("wait", 20)), "input_fn": func(i): return {"move_y": 1.0 if walk else 0.0, "jump": i < jump}})
+		# "then"：待ったあとに立てるフラグ（door.<id> は扉を開ける）、"then_wait"：それから撮るまでの刻み（扉が開く途中・球が入る途中など）
+		if v.has("then"):
+			steps.append({"ticks": int(v.get("then_wait", 10)), "setup": func():
+				for f in v["then"]:
+					if String(f).begins_with("door."):
+						main.game.open_door(String(f).trim_prefix("door."))
+					else:
+						main.game.set_flag(f)
+				cur.flags = cur.flags + v["then"]})
 		var shot := {"ticks": 1, "shot": "audit_" + String(v.name), "input": {}, "check": func():
 			var missing: Array = main.level.get_meta("missing_parts", [])
 			return _check(missing.is_empty(), "%s の飾りの部品がそろっている（%s）" % [v.room, missing]),

@@ -11,8 +11,8 @@ const LOOKS_PATH := "res://content/gadgets.json"
 ## 灯の消えた色（琥珀のガラスが暗く沈む）と、撃つ球の「まだ入っていない」色（的だと分かる明るさは残す）
 const OFF_COLOR := Color("#7a5226")
 const OFF_ENERGY := 0.12
-const TARGET_COLOR := Color("#b9772c")
-const TARGET_ENERGY := 0.55
+const TARGET_COLOR := Color("#99500f")
+const TARGET_ENERGY := 0.35
 ## 壊した・片付けた物を消す（大きさ 0 の変換）
 const GONE := Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 
@@ -84,8 +84,9 @@ func build(game: GameSim) -> void:
 		_with_look(b, by_id, table, _add_breakable)
 	_commit()
 	_update(0.0, true)
-	for b in _batches.values():
-		b.node.multimesh.reset_instances_physics_interpolation()
+	for b: Batch in _batches.values():
+		for i in b.xf.size():
+			b.node.multimesh.reset_instance_physics_interpolation(i)
 
 
 func _with_look(o, by_id: Dictionary, table: Dictionary, fn: Callable) -> void:
