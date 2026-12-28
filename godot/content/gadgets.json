@@ -15,7 +15,7 @@
    "body": ["ruins/g_arm_35"],
    "fixed": ["ruins/g_arm_35_base"],
    "lamps": ["ruins/g_arm_35_lamp"],
-   "spin": [{"part": "ruins/g_pinion", "at": [4.185, 0.2, 1.354], "axis": [1, 0, 0], "turn": -250.0}, {"part": "ruins/g_pinion", "at": [4.185, 0.2, -1.354], "axis": [1, 0, 0], "turn": 250.0}]
+   "spin": [{"part": "ruins/g_pinion", "at": [4.165, 0.2, 1.354], "axis": [1, 0, 0], "turn": -250.0}, {"part": "ruins/g_pinion", "at": [4.165, 0.2, -1.354], "axis": [1, 0, 0], "turn": 250.0}]
   },
   "arm_4": {
    "type": "mover",
@@ -24,7 +24,7 @@
    "body": ["ruins/g_arm_4"],
    "fixed": ["ruins/g_arm_4_base"],
    "lamps": ["ruins/g_arm_4_lamp"],
-   "spin": [{"part": "ruins/g_pinion", "at": [4.685, 0.2, 1.354], "axis": [1, 0, 0], "turn": -250.0}, {"part": "ruins/g_pinion", "at": [4.685, 0.2, -1.354], "axis": [1, 0, 0], "turn": 250.0}]
+   "spin": [{"part": "ruins/g_pinion", "at": [4.665, 0.2, 1.354], "axis": [1, 0, 0], "turn": -250.0}, {"part": "ruins/g_pinion", "at": [4.665, 0.2, -1.354], "axis": [1, 0, 0], "turn": 250.0}]
   },
   "shaft_5": {
    "type": "mover",
@@ -41,6 +41,12 @@
    "note": "両開きの扉 6×4（r04・r09・r10）。板は両脇の壁（厚さ 0.6）の中へ",
    "fixed": ["ruins/g_door_frame"],
    "fixed_lamps": ["ruins/g_door_frame_lamp"],
+   "leaves": [{"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "slide": [-2.96, 0, 0]}, {"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.96, 0, 0]}]
+  },
+  "door_4_flush": {
+   "type": "door",
+   "size": [6, 4, 0.6],
+   "note": "両開きの扉 6×4 の枠なし（r04）。壁の部品 b1_wall の柱と赤い灯が枠になる",
    "leaves": [{"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "slide": [-2.96, 0, 0]}, {"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.96, 0, 0]}]
   },
   "door_5": {

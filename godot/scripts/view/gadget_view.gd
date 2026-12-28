@@ -203,7 +203,7 @@ func _add_mover(m: Props.Mover, p: Dictionary, look: Dictionary) -> void:
 	_items.append(it)
 
 
-## 扉：leaves は開くと slide（m）だけ動く板。lamp は板の灯、fixed は枠、fixed_lamps は枠の灯（閉＝赤、開＝琥珀）
+## 扉：leaves は開くと slide（m）だけ動く板。lamp は板の灯、fixed は枠、fixed_lamps は枠の灯（鍵のかかっている間＝赤、外れた・開いた＝琥珀）
 func _add_door(d: Props.Door, p: Dictionary, look: Dictionary) -> void:
 	var root := _root(d.pos, d.yaw, p)
 	var it := {"kind": "door", "o": d, "root": root, "leaves": [], "lamps": [], "amt": 1.0 if d.is_open else 0.0}
@@ -308,8 +308,10 @@ func _sync_door(it: Dictionary, dt: float) -> void:
 	it.amt = U.approach(it.amt, 1.0 if d.is_open else 0.0, dt * 2.0)
 	for e in it.leaves:
 		_set_xf(e[0], it.root * Transform3D(Basis.IDENTITY, (e[2] as Vector3) * float(it.amt)) * (e[1] as Transform3D))
+	# 灯：鍵がかかっている間は赤、鍵が外れた・開いたら琥珀
+	var free := d.is_open or Cond.eval(d.lock, _game)
 	for b: Batch in it.lamps:
-		_lamp(b, "on" if d.is_open else "locked")
+		_lamp(b, "on" if free else "locked")
 
 
 func _sync_switch(it: Dictionary, dt: float) -> void:
@@ -366,12 +368,24 @@ func lamp_material(state: String) -> Material:
 	return src
 
 
-## 灯の今の状態（テスト用）：物の id → "on"・"off"・"locked"・"target"
-func lamp_state(o) -> String:
+## ここから下はテスト用：物 o の動かし方、置いた部品 [Batch, 番号] の今の変換、灯の今の状態（"on"・"off"・"locked"・"target"）
+func item(o) -> Dictionary:
 	for it in _items:
-		if it.o == o and not it.lamps.is_empty():
-			var m: Material = (it.lamps[0] as Batch).node.material_override
-			for k in _mats:
-				if _mats[k] == m:
-					return k
+		if it.o == o:
+			return it
+	return {}
+
+
+func shown(h: Array) -> Transform3D:
+	return (h[0] as Batch).last[h[1]]
+
+
+func lamp_state(o) -> String:
+	var it := item(o)
+	if it.is_empty() or it.lamps.is_empty():
+		return ""
+	var m: Material = (it.lamps[0] as Batch).node.material_override
+	for k in _mats:
+		if _mats[k] == m:
+			return k
 	return ""
