@@ -1517,6 +1517,8 @@ func _beacon_beam(b) -> void:
 	# 素材の光柱は四角の幅の 1 割ほどが芯、3 割ほどがにじみ：外の筋 3.6 m（にじみ約 1 m）、内の筋 1.4 m（芯）
 	vfx.streak(Vfx.PILLAR, base - Vector3(0, 12.0, 0), base + Vector3(0, 12.0, 0), 3.6, _c(AMBER, 0.42 * pl))
 	vfx.streak(Vfx.PILLAR, base - Vector3(0, 9.0, 0), base + Vector3(0, 9.0, 0), 1.4, _c(PALE, 0.32 * pl))
+	# 足もとの丸い光：光柱の下の端が床でまっすぐ切れて見えないように
+	vfx.sprite(Vfx.SOFT, base, 1.7, _c(AMBER, 0.5 * pl), Vfx.FLAT, _flat())
 
 
 ## ナゴミの目（核の前）：見た目があればその位置から、無ければハルの右肩の横（NagomiView.OFFSET）から、look の向きへ 0.13 m
@@ -1757,7 +1759,8 @@ func _loot_idle(lt) -> void:
 	var orb: Vector3 = lt.pos + Vector3(0, 0.6, 0)
 	var pl := 0.8 + 0.2 * sin(_time * 2.0 + lt.pos.z)
 	vfx.sprite(Vfx.RING, g, 0.45 / Vfx.RING_FRAC, _c(AMBER, 0.3 * pl), Vfx.FLAT, _flat(_time * 0.4))
-	vfx.sprite(Vfx.SOFT, orb, 0.95 * pl, Color(AMBER, 0.45))
+	# にじみは物の後ろに置く（前に置くと物の色と形が白くぼける）
+	vfx.sprite(Vfx.SOFT, _to_cam(orb, -0.4), 1.1 * pl, Color(AMBER, 0.45))
 	if (_frame + int(lt.pos.x * 5.0)) % 12 == 0:
 		var a := _rng.randf() * TAU
 		var q := vfx.emit(Vfx.GLINT, orb + Vector3(sin(a) * 0.4, _rng.randf_range(-0.45, 0.1), cos(a) * 0.4), Vector3(0, 0.45, 0), 1.3, 0.32, 0.1, _c(AMBER, 0.55))

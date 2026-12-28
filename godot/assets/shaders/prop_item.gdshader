@@ -26,8 +26,10 @@ void fragment() {
 	float clean = (1.0 - lit) * (1.0 - glass);
 	c = mix(c, c * vec3(0.62, 0.44, 0.30), g * clean);
 	c = mix(c, vec3(0.20, 0.115, 0.06), ch * clean);
-	ALBEDO = c;
+	// 光る面：部屋の明かりを受けると白く飛ぶので、受ける分は 3 割にし、発光は色を少し濃くする（琥珀のまま明るい）
+	vec3 e = c * mix(vec3(1.0), c, 0.6);
+	ALBEDO = c * mix(1.0, 0.3, lit);
 	ROUGHNESS = mix(mix(0.74, 0.5, 1.0 - matte), 0.12, glass);
 	METALLIC = brass * 0.35 + (1.0 - matte) * (1.0 - brass) * (1.0 - lit) * (1.0 - glass) * 0.1;
-	EMISSION = c * (lit * glow + (1.0 - lit) * self_lit);
+	EMISSION = e * lit * glow + c * (1.0 - lit) * self_lit;
 }

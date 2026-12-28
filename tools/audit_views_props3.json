@@ -4,7 +4,7 @@
  {"name": "p3_r02_chest_opening", "room": "ch1.r02", "spawn": "from_r01", "at": [-7.708, 1.8, -3.708], "look": [-8.5, 2.2, -4.5], "pitch": 16, "wait": 12, "jump": 2},
  {"name": "p3_r02_chest_open_eye", "room": "ch1.r02", "spawn": "from_r01", "eye": [-6.237, 3.3, -3.51], "target": [-8.5, 2.25, -4.5], "wait": 40, "flags": ["chest.ch1.r02.chest1"], "at": [-3, 0, 2]},
  {"name": "p3_r02_chest_open_side", "room": "ch1.r02", "spawn": "from_r01", "eye": [-6.52, 3.0, -6.197], "target": [-8.5, 2.25, -4.5], "wait": 40, "flags": ["chest.ch1.r02.chest1"], "at": [-3, 0, 2]},
- {"name": "p3_r06_chest", "room": "ch1.r06", "spawn": "fall", "at": [-6.855, 0, 9.184], "look": [-8, 0.4, 11], "pitch": 16, "wait": 40},
+ {"name": "p3_r06_chest", "room": "ch1.r06", "spawn": "fall", "at": [-6.1, 0, 11.7], "look": [-8, 0.4, 11], "pitch": 16, "wait": 40},
  {"name": "p3_r10_chest", "room": "ch1.r10", "spawn": "from_r09", "at": [7.444, 0, -7.444], "look": [9, 0.4, -9], "pitch": 14, "wait": 40},
  {"name": "p3_r10_chest_corner", "room": "ch1.r10", "spawn": "from_r09", "eye": [9.495, 1.5, -6.808], "target": [9, 0.45, -9], "wait": 40, "at": [4, 0, -4]},
  {"name": "p3_r13_chest", "room": "ch1.r13", "spawn": "from_r12", "at": [0.0, 4.0, 9.6], "look": [0, 4.4, 11.5], "pitch": 14, "wait": 40},
