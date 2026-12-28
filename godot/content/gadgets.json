@@ -41,19 +41,19 @@
    "note": "両開きの扉 6×4（r04・r09・r10）。板は両脇の壁（厚さ 0.6）の中へ",
    "fixed": ["ruins/g_door_frame"],
    "fixed_lamps": ["ruins/g_door_frame_lamp"],
-   "leaves": [{"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "slide": [-2.96, 0, 0]}, {"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.96, 0, 0]}]
+   "leaves": [{"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "slide": [-2.94, 0, 0]}, {"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.94, 0, 0]}]
   },
   "door_4_flush": {
    "type": "door",
    "size": [6, 4, 0.6],
    "note": "両開きの扉 6×4 の枠なし（r04）。壁の部品 b1_wall の柱と赤い灯が枠になる",
-   "leaves": [{"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "slide": [-2.96, 0, 0]}, {"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.96, 0, 0]}]
+   "leaves": [{"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "slide": [-2.94, 0, 0]}, {"part": "ruins/g_door_4", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.94, 0, 0]}]
   },
   "door_5": {
    "type": "door",
    "size": [6, 5, 0.6],
    "note": "両開きの扉 6×5（r18）。枠は丸い扉の枠 b4_vault",
-   "leaves": [{"part": "ruins/g_door_5", "lamp": "ruins/g_door_lamp", "slide": [-2.96, 0, 0]}, {"part": "ruins/g_door_5", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.96, 0, 0]}]
+   "leaves": [{"part": "ruins/g_door_5", "lamp": "ruins/g_door_lamp", "slide": [-2.94, 0, 0]}, {"part": "ruins/g_door_5", "lamp": "ruins/g_door_lamp", "yaw": 180, "slide": [2.94, 0, 0]}]
   },
   "seal_door": {
    "type": "door",
@@ -67,7 +67,7 @@
    "type": "door",
    "size": [6, 4.5, 0.4],
    "note": "炉心の扉（r19）。丸い枠 b4_vault の奥を床へ沈む。正面 +Z",
-   "leaves": [{"part": "ruins/g_furnace_door", "lamp": "ruins/g_furnace_lamp", "slide": [0, -4.56, 0]}]
+   "leaves": [{"part": "ruins/g_furnace_door", "lamp": "ruins/g_furnace_lamp", "at": [0, 0, -0.08], "slide": [0, -4.56, 0]}]
   },
   "orb": {
    "type": "switch",

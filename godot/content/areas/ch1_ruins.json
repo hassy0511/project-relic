@@ -37713,19 +37713,6 @@
      ]
     },
     {
-     "part": "ruins/stain_floor_b",
-     "pos": [
-      0.0,
-      0.0,
-      0.4
-     ],
-     "scale": [
-      1.2,
-      1.0,
-      1.2
-     ]
-    },
-    {
      "part": "ruins/stain_floor",
      "pos": [
       0.0,
